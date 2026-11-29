@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.serializers import ser_user
 from app.core.config import settings
 from app.core.db import get_db
-from app.core.security import (ALL_PERMISSIONS, COOKIE_NAME, PERMISSIONS, check_ip_throttle, clear_throttle, create_token,
+from app.core.security import (ALL_PERMISSIONS, COOKIE_NAME, PERMISSIONS, check_ip_throttle, client_ip, clear_throttle, create_token,
                                decode_token, get_current_user, has_permission, hash_password, normalise_email, record_ip_failure, throttle_login, verify_password, extract_token)
 from app.models import RevokedToken, User
 from app.schemas.api import LoginIn
@@ -25,7 +25,7 @@ def _permissions(role: str) -> list[str]:
 
 @router.post("/login")
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
-    ip = request.client.host if request.client else "unknown"
+    ip = client_ip(request)
     email = normalise_email(body.email)  # the throttle key and the account lookup must use the very same spelling
     check_ip_throttle(db, ip)
     key = f"{ip}:{email}"

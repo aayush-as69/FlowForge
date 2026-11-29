@@ -117,6 +117,7 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 | `COOKIE_SECURE` | – | Set `1` behind HTTPS (required in production) |
 | `FF_SEED` | – | `1` seeds demo data. Keep `0` in production |
 | `DEMO_PASSWORD` | – | Password for seeded demo accounts |
+| `TRUSTED_PROXY_HOPS` | – | Number of trusted load balancers appending to `X-Forwarded-For` (Render: `1`). Default `0` ignores the header; used only for the per-IP login throttle |
 | `NEXT_PUBLIC_DEMO_LOGIN` | – | `1` shows demo role shortcuts on the sign-in page (build-time). Off by default |
 | `FF_DEMO_MODE` | `1` dev / `0` production | Enables scripted demo scenarios (`demo:run`) |
 | `LLM_API_KEY` | – | Omit to use the heuristic extractor (`OPENAI_API_KEY` also works) |
