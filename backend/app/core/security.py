@@ -144,6 +144,17 @@ def clear_throttle(db: Session, key: str) -> None:
     db.commit()
 
 
+def client_ip(request: Request) -> str:
+    """The caller's address. Behind the Next.js proxy every request arrives from 127.0.0.1, so when a trusted load balancer sits in
+    front (TRUSTED_PROXY_HOPS >= 1) read X-Forwarded-For, counting that many entries from the right (the ones our own
+    infrastructure appended; anything further left can be forged by the client). Next.js itself adds nothing."""
+    hops = settings.trusted_proxy_hops
+    forwarded = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+    if hops and len(forwarded) >= hops:
+        return forwarded[-hops][:64]
+    return request.client.host if request.client else "unknown"
+
+
 def check_ip_throttle(db: Session, ip: str, limit: int = IP_FAILURE_LIMIT, window: int = 300) -> None:
     row = db.query(LoginThrottle).filter(LoginThrottle.bucket_key == f"ip:{ip}").first()
     if row is not None and _in_window(row, window) and row.attempts >= limit:

@@ -69,6 +69,10 @@ class Settings:
             raise RuntimeError("COOKIE_SECURE=1 is required in production.")
         self.bcrypt_rounds = int(os.getenv("BCRYPT_ROUNDS", "12"))
         self.step_delay = float(os.getenv("FF_STEP_DELAY", "0.9"))
+        # How many trusted proxies append the client address to X-Forwarded-For (a platform load balancer such as
+        # Render = 1). 0 (default) ignores the header, because Next.js passes a client-supplied value through unchanged.
+        # Used only to tell clients apart for the per-IP login throttle.
+        self.trusted_proxy_hops = max(0, int(os.getenv("TRUSTED_PROXY_HOPS", "0")))
         self.retry_backoff = float(os.getenv("FF_RETRY_BACKOFF", "0.8"))
         self.sync_runner = os.getenv("FF_SYNC_RUNNER", "0") == "1"
         # Assumptions behind the savings estimate (shown next to every figure in the UI; override per deployment).

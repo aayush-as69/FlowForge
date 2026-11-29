@@ -86,3 +86,32 @@ def test_metrics_do_not_block_the_response_and_still_arrive(db, users):
     drain_metrics()
     with database.SessionLocal() as s:
         assert s.query(ApiMetric).count() == before + 1
+
+
+def test_login_throttle_tells_clients_apart_behind_the_proxy(db, users, monkeypatch):
+    from app.core import security
+    from app.core.config import settings
+    from starlette.requests import Request
+
+    def req(xff=None, host="127.0.0.1"):
+        headers = [(b"x-forwarded-for", xff.encode())] if xff else []
+        return Request({"type": "http", "headers": headers, "client": (host, 1), "method": "POST", "path": "/"})
+
+    monkeypatch.setattr(settings, "trusted_proxy_hops", 1)
+    assert security.client_ip(req("203.0.113.9")) == "203.0.113.9"
+    assert security.client_ip(req("6.6.6.6, 203.0.113.9")) == "203.0.113.9"  # a forged leftmost entry is ignored
+    assert security.client_ip(req()) == "127.0.0.1"
+    monkeypatch.setattr(settings, "trusted_proxy_hops", 2)  # two trusted proxies append to the header
+    assert security.client_ip(req("203.0.113.9, 10.0.0.7")) == "203.0.113.9"
+    assert security.client_ip(req("10.0.0.7")) == "127.0.0.1"  # fewer entries than trusted hops: do not guess
+    monkeypatch.setattr(settings, "trusted_proxy_hops", 0)
+    assert security.client_ip(req("203.0.113.9")) == "127.0.0.1"
+
+    # one noisy client must not lock out a different client
+    anon = TestClient(app, raise_server_exceptions=False)
+    monkeypatch.setattr(settings, "trusted_proxy_hops", 1)
+    for _ in range(security.IP_FAILURE_LIMIT + 1):
+        anon.post("/api/auth/login", json={"email": "nobody@x.test", "password": "pw"}, headers={"x-forwarded-for": "198.51.100.1"})
+    blocked = anon.post("/api/auth/login", json={"email": "nobody@x.test", "password": "pw"}, headers={"x-forwarded-for": "198.51.100.1"})
+    other = anon.post("/api/auth/login", json={"email": "someone@x.test", "password": "pw"}, headers={"x-forwarded-for": "198.51.100.2"})
+    assert blocked.status_code == 429 and other.status_code == 401

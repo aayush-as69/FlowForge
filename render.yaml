@@ -20,6 +20,8 @@ services:
         value: "1"
       - key: FF_SEED
         value: "0"
+      - key: TRUSTED_PROXY_HOPS   # Render's load balancer appends the real client address
+        value: "1"
       - key: FF_DEMO_MODE
         value: "0"
       - key: SECRET_KEY
