@@ -1,4 +1,5 @@
 "use client";
+import { Blocks, Boxes, ChartNoAxesColumn, CircleCheckBig, Inbox, LayoutDashboard, Plug, Scale, ScrollText, Store, TriangleAlert, Workflow } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -7,18 +8,18 @@ import { Button, ErrorState, Spinner, cn, Dot } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 
 const NAV = [
-  { href: "/dashboard", label: "Dashboard", icon: "▦" },
-  { href: "/action-center", label: "Action Center", icon: "⚑", badge: "action" },
-  { href: "/functions", label: "Functions", icon: "◈" },
-  { href: "/workflows", label: "Workflows", icon: "⇢" },
-  { href: "/approvals", label: "Approval Center", icon: "✓", perm: "approvals:read", badge: "pending_review" },
-  { href: "/exceptions", label: "Exceptions", icon: "!", perm: "exceptions:read", badge: "open_exceptions" },
-  { href: "/builder", label: "Builder", icon: "⚙" },
-  { href: "/analytics", label: "Analytics", icon: "◔", perm: "exceptions:read" },
-  { href: "/vendors", label: "Vendors", icon: "▤" },
-  { href: "/integrations", label: "Integrations", icon: "⬡" },
-  { href: "/policies", label: "Policies", icon: "§" },
-  { href: "/audit", label: "Audit Trail", icon: "≡", perm: "audit:read" },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/action-center", label: "Action Center", icon: Inbox, badge: "action" },
+  { href: "/functions", label: "Functions", icon: Boxes },
+  { href: "/workflows", label: "Workflows", icon: Workflow },
+  { href: "/approvals", label: "Approval Center", icon: CircleCheckBig, perm: "approvals:read", badge: "pending_review" },
+  { href: "/exceptions", label: "Exceptions", icon: TriangleAlert, perm: "exceptions:read", badge: "open_exceptions" },
+  { href: "/builder", label: "Builder", icon: Blocks },
+  { href: "/analytics", label: "Analytics", icon: ChartNoAxesColumn, perm: "exceptions:read" },
+  { href: "/vendors", label: "Vendors", icon: Store },
+  { href: "/integrations", label: "Integrations", icon: Plug },
+  { href: "/policies", label: "Policies", icon: Scale },
+  { href: "/audit", label: "Audit Trail", icon: ScrollText, perm: "audit:read" },
 ];
 
 function Shell({ children }) {
@@ -41,7 +42,7 @@ function Shell({ children }) {
           <Link key={n.href} href={n.href} onClick={() => setOpen(false)}
             className={cn("flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors",
               active ? "bg-white/10 font-medium text-white" : "text-slate-400 hover:bg-white/5 hover:text-slate-100")}>
-            <span className="w-4 text-center font-mono text-xs opacity-80">{n.icon}</span>
+            <n.icon aria-hidden="true" className="size-4 shrink-0 opacity-80" strokeWidth={1.75} />
             <span className="flex-1">{n.label}</span>
             {count > 0 && <span className={cn("tnum rounded px-1.5 text-[11px] font-semibold", n.badge === "pending_review" ? "bg-forge-500 text-white" : "bg-red-500/90 text-white")}>{count}</span>}
           </Link>
