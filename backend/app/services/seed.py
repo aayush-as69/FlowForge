@@ -164,6 +164,26 @@ def _decide_all(db: Session, wf: Workflow, users: dict[str, User], rng: random.R
         wf_engine.run(db, wf.id)
 
 
+# Typical time a person takes to decide, by role (minutes): seeded history should look like real review queues.
+REVIEW_MINUTES = {"approver": (12, 95), "manager": (45, 330), "admin": (120, 900)}
+
+
+def _spread_decisions(db: Session, wf: Workflow, rng: random.Random, cap: timedelta) -> None:
+    """Give decided approvals a believable wait (the engine decides instantly in a seed run).
+
+    The wait is capped so nothing ends up after "now" once the workflow is shifted back in time.
+    """
+    total = timedelta()
+    for a in db.query(Approval).filter(Approval.workflow_id == wf.id, Approval.decided_at.isnot(None)).order_by(Approval.id):
+        lo, hi = REVIEW_MINUTES.get(a.assigned_role, (30, 240))
+        wait = min(timedelta(minutes=rng.uniform(lo, hi)), cap / 3)
+        a.decided_at = a.created_at + wait
+        total += wait
+    if total and wf.completed_at is not None:
+        wf.completed_at = wf.completed_at + total
+    db.flush()
+
+
 def _shift(db: Session, wf: Workflow, delta: timedelta) -> None:
     def move(obj, *cols):
         for c in cols:
@@ -208,6 +228,7 @@ def seed_history(db: Session, count: int = 34) -> None:
                 wf = request_service.start_workflow(db, req, requester, step_delay=0)
                 wf_engine.run(db, wf.id)
                 _decide_all(db, wf, users, rng)
+            _spread_decisions(db, wf, rng, timedelta(hours=hours_ago) * 0.9)
             _shift(db, wf, timedelta(hours=hours_ago))
             db.commit()
         _seed_inflight(db, users)

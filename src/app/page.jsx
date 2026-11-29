@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 
 const STAGES = ["Input", "Understand", "Plan", "Decide", "Execute", "Verify", "Resolve", "Outcome"];
@@ -18,6 +19,13 @@ const LEVELS = [
   ["Level 3", "Human decision", "High-impact, accountable decisions. The human decides with a written justification; the workflow then continues on its own.", "bg-forge-500"],
 ];
 
+const NEW = [
+  ["Workflow Builder", "Compose your own governed workflow from audited steps: understand, check policy, ask a person, notify. Start from a template, test it with sample requests, publish a version, and running work stays on the version it started with."],
+  ["Explainability", "Every workflow has a \u201cWhy this happened\u201d view: the facts extracted, each policy result, why a vendor was chosen or rejected, and who decided what. Built only from stored facts, with no model guessing."],
+  ["Policy Simulator", "Change a limit and replay past workflows through the real policy engine to see how many approvals and exceptions it would have changed. Nothing is written."],
+  ["Action Center & Analytics", "One list of everything waiting on a person, overdue first. Analytics shows automation rate, approval bottlenecks, failure reasons and an estimated saving, with the assumptions shown."],
+];
+
 export default function Landing() {
   return (
     <div className="bg-white text-slate-900">
@@ -25,7 +33,7 @@ export default function Landing() {
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5">
           <div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-md bg-gradient-to-br from-accent-500 to-forge-500 text-sm font-bold text-white">F</span><span className="font-semibold tracking-tight">FlowForge</span></div>
           <nav className="hidden items-center gap-6 text-sm text-slate-600 md:flex">
-            <a href="#gap" className="hover:text-slate-900">The gap</a><a href="#example" className="hover:text-slate-900">Procurement</a><a href="#control" className="hover:text-slate-900">Human control</a><a href="#benefits" className="hover:text-slate-900">Benefits</a>
+            <a href="#gap" className="hover:text-slate-900">The gap</a><a href="#example" className="hover:text-slate-900">Procurement</a><a href="#control" className="hover:text-slate-900">Human control</a><a href="#new" className="hover:text-slate-900">What’s new</a><a href="#benefits" className="hover:text-slate-900">Benefits</a>
           </nav>
           <Link href="/login" className="rounded-md bg-ink-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-ink-800">Open the product</Link>
         </div>
@@ -48,6 +56,14 @@ export default function Landing() {
               </span>
             ))}
           </div>
+          <figure className="mt-12 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10">
+            <div className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-3 py-2" aria-hidden="true">
+              <span className="size-2.5 rounded-full bg-slate-300" /><span className="size-2.5 rounded-full bg-slate-300" /><span className="size-2.5 rounded-full bg-slate-300" />
+            </div>
+            <Image src="/dashboard-preview.webp" width={1360} height={700} priority sizes="(min-width: 1152px) 1112px, 100vw"
+              alt="The FlowForge operations dashboard: active workflows, pending approvals, automation rate and recent audited activity." className="h-auto w-full" />
+            <figcaption className="sr-only">The operations dashboard with demo data</figcaption>
+          </figure>
         </div>
       </section>
 
@@ -108,6 +124,20 @@ export default function Landing() {
           ))}
         </div>
         <p className="mt-6 text-center text-sm font-medium text-slate-900">AI handles execution. Humans handle judgment.</p>
+      </section>
+
+      <section id="new" className="mx-auto max-w-6xl px-5 py-16">
+        <div className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-600">New</div>
+        <h2 className="mt-2 text-2xl font-semibold tracking-tight">Build it, explain it, test it before it ships.</h2>
+        <p className="mt-2 max-w-2xl text-slate-600">Procurement is the first function. These tools let a team govern more of them.</p>
+        <div className="mt-8 grid gap-4 md:grid-cols-2">
+          {NEW.map(([title, body]) => (
+            <div key={title} className="rounded-lg border border-slate-200 p-5">
+              <h3 className="font-semibold text-slate-900">{title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{body}</p>
+            </div>
+          ))}
+        </div>
       </section>
 
       <section id="benefits" className="border-t border-slate-200 bg-slate-50">
