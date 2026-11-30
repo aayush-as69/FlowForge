@@ -28,6 +28,9 @@ def run_migrations_offline():
 def do_run_migrations(connection):
     if connection.dialect.name == "postgresql":
         connection.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{SCHEMA}"'))
+        # Commit now: this statement autobegins a transaction, and Alembic only commits a transaction it started
+        # itself, so without this every migration is rolled back when the connection closes.
+        connection.commit()
     context.configure(connection=connection, target_metadata=target_metadata,
                       include_schemas=True, version_table_schema=SCHEMA,
                       compare_type=True)
