@@ -153,7 +153,7 @@ export function Tabs({ tabs, value, onChange }) {
     <div className="flex gap-1 overflow-x-auto border-b border-slate-200" role="tablist">
       {tabs.map((t) => (
         <button key={t.key} role="tab" aria-selected={value === t.key} onClick={() => onChange(t.key)}
-          className={cn("-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+          className={cn("-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors",
             value === t.key ? "border-accent-600 text-accent-700" : "border-transparent text-slate-500 hover:text-slate-800")}>
           {t.label}
           {t.count !== undefined && <span className="tnum rounded bg-slate-100 px-1.5 text-[11px] text-slate-600">{t.count}</span>}

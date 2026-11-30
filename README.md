@@ -118,6 +118,7 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 | `FF_SEED` | – | `1` seeds demo data. Keep `0` in production |
 | `DEMO_PASSWORD` | – | Password for seeded demo accounts |
 | `TRUSTED_PROXY_HOPS` | – | Number of trusted load balancers appending to `X-Forwarded-For` (Render: `1`). Default `0` ignores the header; used only for the per-IP login throttle |
+| `RATE_LIMIT_PER_MIN` / `RATE_LIMIT_WRITES_PER_MIN` | `600` / `120` | Per-user request budget per minute for signed-in API traffic (reads / writes). Over budget returns `429` with `Retry-After`. `0` disables. Counted per process, so with N workers the effective limit is up to N times higher |
 | `NEXT_PUBLIC_DEMO_LOGIN` | – | `1` shows demo role shortcuts on the sign-in page (build-time). Off by default |
 | `FF_DEMO_MODE` | `1` dev / `0` production | Enables scripted demo scenarios (`demo:run`) |
 | `LLM_API_KEY` | – | Omit to use the heuristic extractor (`OPENAI_API_KEY` also works) |

@@ -17,9 +17,9 @@ function ConditionRow({ c, onChange, onRemove, disabled }) {
   const shown = Array.isArray(c.value) ? c.value.join(", ") : c.value ?? "";
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <select aria-label="Field" className={`${sel} w-40`} disabled={disabled} value={c.field} onChange={(e) => onChange({ field: e.target.value })}>{FIELDS.map((f) => <option key={f}>{f}</option>)}</select>
-      <select aria-label="Operator" className={`${sel} w-28`} disabled={disabled} value={c.op} onChange={(e) => onChange({ op: e.target.value })}>{opsFor(c.field).map((o) => <option key={o}>{o}</option>)}</select>
-      {c.op !== "exists" && <input aria-label="Value" className={`${inputCls} w-48`} disabled={disabled} value={shown} onChange={(e) => onChange({ value: e.target.value })} placeholder={c.op === "in" ? "a, b, c" : "value"} />}
+      <select aria-label="Field" className={`${sel} w-40!`} disabled={disabled} value={c.field} onChange={(e) => onChange({ field: e.target.value })}>{FIELDS.map((f) => <option key={f}>{f}</option>)}</select>
+      <select aria-label="Operator" className={`${sel} w-28!`} disabled={disabled} value={c.op} onChange={(e) => onChange({ op: e.target.value })}>{opsFor(c.field).map((o) => <option key={o}>{o}</option>)}</select>
+      {c.op !== "exists" && <input aria-label="Value" className={`${inputCls} w-48!`} disabled={disabled} value={shown} onChange={(e) => onChange({ value: e.target.value })} placeholder={c.op === "in" ? "a, b, c" : "value"} />}
       {!disabled && <button type="button" className="text-xs text-slate-500 hover:text-red-700" onClick={onRemove}>Remove</button>}
     </div>
   );

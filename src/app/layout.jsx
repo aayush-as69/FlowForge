@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import "./globals.css";
 
 export const metadata = {
@@ -6,9 +7,12 @@ export const metadata = {
     "AI-native automation that takes business functions from the first input to the finished outcome, while humans handle only the decisions that require judgment.",
 };
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  // Reading the request headers makes every page render per request, which is what lets Next.js stamp the CSP nonce
+  // (set in src/proxy.js) onto its inline scripts. A statically prerendered page would have no nonce.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
-    <html lang="en">
+    <html lang="en" data-nonce={nonce ? "1" : undefined}>
       <body className="min-h-screen font-sans">{children}</body>
     </html>
   );
