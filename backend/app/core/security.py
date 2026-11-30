@@ -1,4 +1,7 @@
 """Authentication, session handling and role-based access control (all deterministic code)."""
+import threading
+import time
+from collections import deque
 from datetime import timedelta
 import uuid
 from sqlalchemy.orm import Session
@@ -170,8 +173,41 @@ def record_ip_failure(db: Session, ip: str, window: int = 300) -> None:
     db.commit()
 
 
+_rate_lock = threading.Lock()
+_rate_hits: dict[tuple, deque] = {}
+_RATE_WINDOW = 60.0
+_WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def rate_limit_check(sub, method: str) -> int:
+    """Per-user sliding-window limit for authenticated traffic. Returns 0 if allowed, else seconds to wait.
+
+    Counters live in this process only (like any in-memory limiter, each worker counts separately), which is enough to
+    stop one account from hammering the API. Reads and writes are counted in separate buckets.
+    """
+    is_write = method.upper() in _WRITE_METHODS
+    limit = settings.rate_limit_writes_per_min if is_write else settings.rate_limit_per_min
+    if limit <= 0 or sub is None:
+        return 0
+    now = time.monotonic()
+    key = (str(sub), is_write)
+    with _rate_lock:
+        hits = _rate_hits.setdefault(key, deque())
+        while hits and now - hits[0] > _RATE_WINDOW:
+            hits.popleft()
+        if len(hits) >= limit:
+            return max(1, int(_RATE_WINDOW - (now - hits[0])) + 1)
+        hits.append(now)
+        if len(_rate_hits) > 10000:  # drop idle buckets so the table cannot grow without bound
+            for k in [k for k, v in _rate_hits.items() if not v or now - v[-1] > _RATE_WINDOW]:
+                _rate_hits.pop(k, None)
+    return 0
+
+
 def reset_throttles() -> None:
     """Clear persisted throttle state (used by the test-suite)."""
+    with _rate_lock:
+        _rate_hits.clear()
     db = SessionLocal()
     try:
         db.query(LoginThrottle).delete(synchronize_session=False)

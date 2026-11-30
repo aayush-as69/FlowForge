@@ -42,6 +42,9 @@ class ExceptionSpec:
     validate_modify: Callable[[dict, dict], str | None] | None = None
 
 
+MAX_BACKOFF_SECONDS = 10.0
+
+
 @dataclass
 class Outcome:
     kind: str  # retry | resolved | waiting_human | failed
@@ -110,7 +113,8 @@ def handle(sctx, fe: FlowException) -> Outcome:
 
     # 1. retry (transient problems)
     if recoverable and exc.attempts <= spec.max_retries:
-        backoff = settings.retry_backoff * exc.attempts
+        # Linear backoff, capped: the sleep happens on the runner thread that holds the workflow's lease, so it must stay short.
+        backoff = min(settings.retry_backoff * exc.attempts, MAX_BACKOFF_SECONDS)
         exc.status = "retrying"
         exc.resolution = f"Automatic retry {exc.attempts}/{spec.max_retries} after {backoff:.1f}s backoff"
         log("retry", True, exc.resolution)

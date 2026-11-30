@@ -14,7 +14,7 @@ from app.api import routers
 from app.core import db as database
 from app.core.db import get_db
 from app.core.config import settings
-from app.core.security import decode_token
+from app.core.security import decode_token, extract_token, rate_limit_check
 from app.models import ApiMetric, RevokedToken, User
 from app.services import runner, seed
 
@@ -81,6 +81,14 @@ async def request_guards(request: Request, call_next):
             return JSONResponse({"detail": "Cross-site request refused."}, status_code=403)
     elif request.method in _UNSAFE_METHODS and origin == "null":
         return JSONResponse({"detail": "Cross-site request refused."}, status_code=403)
+    if request.url.path.startswith("/api/") and request.url.path != "/api/system/health":
+        token = extract_token(request)
+        payload = decode_token(token) if token else None
+        if payload:
+            wait = rate_limit_check(payload.get("sub"), request.method)
+            if wait:
+                return JSONResponse({"detail": "Too many requests. Please slow down and retry shortly."}, status_code=429,
+                                    headers={"Retry-After": str(wait)})
     return await call_next(request)
 
 

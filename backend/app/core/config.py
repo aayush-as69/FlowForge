@@ -73,6 +73,9 @@ class Settings:
         # Render = 1). 0 (default) ignores the header, because Next.js passes a client-supplied value through unchanged.
         # Used only to tell clients apart for the per-IP login throttle.
         self.trusted_proxy_hops = max(0, int(os.getenv("TRUSTED_PROXY_HOPS", "0")))
+        # Per-user request budget per minute for signed-in traffic, per process. 0 disables.
+        self.rate_limit_per_min = int(os.getenv("RATE_LIMIT_PER_MIN", "600"))
+        self.rate_limit_writes_per_min = int(os.getenv("RATE_LIMIT_WRITES_PER_MIN", "120"))
         self.retry_backoff = float(os.getenv("FF_RETRY_BACKOFF", "0.8"))
         self.sync_runner = os.getenv("FF_SYNC_RUNNER", "0") == "1"
         # Assumptions behind the savings estimate (shown next to every figure in the UI; override per deployment).

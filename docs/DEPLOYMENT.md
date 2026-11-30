@@ -35,6 +35,12 @@ Demo fixtures are opt-in. `FF_SEED=1` and a unique `DEMO_PASSWORD` are required 
 
 `FF_DEMO_MODE` controls the scripted demo scenarios (`POST /api/functions/procurement/demo`, fault injection). It defaults to on in development and **off when `APP_ENV=production`**; when on, only roles holding the `demo:run` permission (manager, admin) can start a scenario.
 
+## Audit immutability triggers
+The database triggers that reject UPDATE/DELETE on audit events are installed when the application starts (`core/db.py`), not by Alembic migrations. Run the app once against a freshly migrated database (any normal deploy does) before relying on them, and note the DB role that starts the app must be allowed to create triggers.
+
+## Content-Security-Policy
+The CSP is generated per request in `src/proxy.js` with a fresh nonce (`script-src 'self' 'nonce-…' 'strict-dynamic'`), so pages are rendered dynamically rather than prerendered. Do not add a static CSP header in a CDN/proxy in front of the app; it would override or conflict with the nonce.
+
 ## Audit chain verification
 `GET /api/audit/verify` (needs `audit:read`) recomputes every event hash and checks each link; the Audit page shows the result as a badge. It detects edited or removed events inside the history. It cannot detect events deleted from the very end, nor a database superuser rewriting the whole chain consistently; keep database backups and restrict DB ownership accordingly.
 
