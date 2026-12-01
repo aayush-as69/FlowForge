@@ -1,4 +1,4 @@
-"""Regression tests: demo seeding, approval claim, demo gating, audit verification."""
+"""Demo seeding, stale approval decisions, demo gating, audit verification."""
 import pytest
 from sqlalchemy import text
 
@@ -9,7 +9,7 @@ from app.services import approvals as approval_service
 from app.services import audit, seed
 from app.workflows import engine as wf_engine
 
-from tests.test_review_regressions import LAPTOP_REQUEST, client_for
+from tests.helpers import LAPTOP_REQUEST, client_for
 
 
 def test_demo_seeding_runs_and_leaves_a_verifiable_chain(db):

@@ -225,3 +225,31 @@ test("the sign-in page advertises no credentials unless the build opts into demo
   assert.equal(screen.queryByText("Admin"), null);
   assert.equal(screen.getByLabelText("Email").value, "");
 });
+
+import DataFunction from "../(app)/functions/[key]/page.jsx";
+
+const EXPENSE_FN = { key: "expense_approval", name: "Expense Approval", description: "d", status: "active", outcome: "Expense → recorded",
+  definition: { id: 3, version: 1, steps: [{ name: "Understand the request", type: "extract" }, { name: "Manager approval", type: "approval" }] },
+  recent: [{ id: 8, title: "Expense Approval: offsite", status: "waiting_human", outcome: null }] };
+
+test("a data-defined function page shows its steps and starts the published workflow", async () => {
+  params.key = "expense_approval";
+  const calls = mockFetch({ "GET /auth/me": { user: user("manager"), permissions: ["workflows:read", "workflows:operate"] },
+    "GET /functions/expense_approval": EXPENSE_FN, "POST /builder/definitions/3/run": { id: 91 } });
+  navigations.length = 0;
+  render(h(AuthProvider, null, h(DataFunction)));
+  await waitFor(() => assert.ok(screen.getByText("Manager approval")));
+  assert.ok(screen.getByText("Expense Approval: offsite"));
+  fireEvent.change(screen.getByLabelText("Request"), { target: { value: "Team lunch, amount 3200" } });
+  fireEvent.click(screen.getByText("Start workflow"));
+  await waitFor(() => assert.deepEqual(navigations.at(-1), ["push", "/workflows/91"]));
+  assert.deepEqual(calls.find((c) => c.key === "POST /builder/definitions/3/run").body, { text: "Team lunch, amount 3200" });
+});
+
+test("a data-defined function page cannot start runs without the operate permission", async () => {
+  params.key = "expense_approval";
+  mockFetch({ "GET /auth/me": { user: user("auditor"), permissions: ["workflows:read"] }, "GET /functions/expense_approval": EXPENSE_FN });
+  render(h(AuthProvider, null, h(DataFunction)));
+  await waitFor(() => assert.ok(screen.getByText("Manager approval")));
+  assert.equal(screen.getByText("Start workflow").disabled, true);
+});

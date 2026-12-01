@@ -4,11 +4,16 @@ and be registered under the same key (see ADAPTER_CLASSES / INTEGRATION_MODE).""
 from __future__ import annotations
 
 import hashlib
+import smtplib
+import socket
+import time
+from email.message import EmailMessage
 from datetime import timedelta
 from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.db import utcnow
 from app.models import Integration, Vendor
 
@@ -90,11 +95,82 @@ class CRMAdapter(Adapter):
                 "manager": "Meera Iyer", "location": "Bengaluru"}
 
 
+_RESERVED_TLDS = (".example", ".test", ".invalid", ".localhost")  # RFC 2606: never deliverable
+
+
+def email_is_live() -> bool:
+    return bool(settings.smtp_host)
+
+
+def _smtp_connect():
+    """Open an authenticated SMTP connection. A module-level seam so tests can substitute a fake server."""
+    import smtplib
+
+    smtp = smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=settings.smtp_timeout)
+    try:
+        if settings.smtp_starttls:
+            smtp.starttls()
+        if settings.smtp_user:
+            smtp.login(settings.smtp_user, settings.smtp_password)
+    except Exception:
+        smtp.close()
+        raise
+    return smtp
+
+
 class EmailAdapter(Adapter):
+    """Simulated by default. With SMTP_HOST set it sends real mail over SMTP (see README, "Real email")."""
     key, base_latency = "email", 55
 
+    @property
+    def live(self) -> bool:
+        return email_is_live()
+
+    def health(self) -> dict:
+        if not self.live:
+            return super().health()
+        started = time.perf_counter()
+        try:
+            smtp = _smtp_connect()
+            try:
+                smtp.noop()
+            finally:
+                smtp.close()
+        except Exception:  # noqa: BLE001 - any failure means the mail server is not usable right now
+            return {"ok": False, "latency_ms": round((time.perf_counter() - started) * 1000)}
+        return {"ok": True, "latency_ms": round((time.perf_counter() - started) * 1000)}
+
     def send(self, to: str, subject: str, body: str, idempotency_key: str | None = None) -> dict:
-        return {"message_id": _ref("MSG", idempotency_key or to, subject), "to": to, "subject": subject, "queued": True, "idempotency_key": idempotency_key}
+        message_id = _ref("MSG", idempotency_key or to, subject)
+        if not self.live:
+            return {"message_id": message_id, "to": to, "subject": subject, "queued": True, "idempotency_key": idempotency_key,
+                    "delivery": "simulated"}
+        recipient = settings.smtp_redirect_to or to
+        if not settings.smtp_redirect_to and to.lower().endswith(_RESERVED_TLDS):
+            # demo vendors use reserved .example addresses; sending would only bounce, so say so instead of pretending
+            return {"message_id": message_id, "to": to, "subject": subject, "queued": False, "idempotency_key": idempotency_key,
+                    "delivery": "skipped", "reason": "reserved example domain; set SMTP_REDIRECT_TO to route demo mail to one inbox"}
+        msg = EmailMessage()
+        msg["From"] = settings.smtp_from or settings.smtp_user
+        msg["To"] = recipient
+        msg["Subject"] = subject if recipient == to else f"[for {to}] {subject}"
+        msg["Message-ID"] = f"<{message_id}@flowforge>"  # stable per idempotency key, so a retried send is recognisable
+        msg.set_content(body)
+        try:
+            smtp = _smtp_connect()
+            try:
+                smtp.send_message(msg)
+            finally:
+                try:
+                    smtp.quit()
+                except Exception:  # noqa: BLE001
+                    smtp.close()
+        except (TimeoutError, socket.timeout) as e:
+            raise IntegrationTimeout(f"Mail server timed out: {e}") from e
+        except (smtplib.SMTPException, OSError) as e:
+            raise IntegrationUnavailable(f"Mail server refused or could not be reached: {e}") from e
+        return {"message_id": message_id, "to": recipient, "subject": msg["Subject"], "queued": True,
+                "idempotency_key": idempotency_key, "delivery": "smtp"}
 
 
 class VendorDBAdapter(Adapter):
@@ -161,5 +237,7 @@ def check_health(db: Session, row: Integration) -> Integration:
         info = adapter.health()
         row.latency_ms = info["latency_ms"]
         row.status = "connected" if info["ok"] else "degraded"
+    if row.key == "email":
+        row.mode = "live" if email_is_live() else "mock"
     row.last_checked_at = utcnow()
     return row

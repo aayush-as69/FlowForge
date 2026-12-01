@@ -1,4 +1,4 @@
-"""Regression tests for the third review: login audit pollution, request ownership, resume after crash, dotenv, metrics."""
+"""Login audit pollution, request ownership, resume after a crash, dotenv parsing, metrics and proxy-aware throttling."""
 import os
 
 from fastapi.testclient import TestClient
@@ -8,7 +8,7 @@ from app.main import app, drain_metrics
 from app.models import ApiMetric, AuditEvent, Workflow
 from app.services import runner
 
-from tests.test_review_regressions import LAPTOP_REQUEST, client_for
+from tests.helpers import LAPTOP_REQUEST, client_for
 
 
 def test_unknown_email_login_failures_never_touch_any_audit_trail(db, users):
@@ -38,7 +38,7 @@ def test_only_the_owner_or_an_admin_can_edit_or_execute_a_request(db, users):
 
 def test_decided_but_unresumed_workflows_are_picked_up_after_a_restart(db, users, monkeypatch):
     from app.models import WorkflowStep
-    from tests.test_roadmap1 import _run
+    from tests.helpers import run_request as _run
     wf = _run(db, users, LAPTOP_REQUEST, "requester")
     waiting = db.query(Workflow).filter(Workflow.status == "waiting_human").all()
     assert waiting, "fixture should leave a workflow waiting for a person"

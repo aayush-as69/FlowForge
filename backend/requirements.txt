@@ -8,6 +8,7 @@ pydantic==2.14.4
 bcrypt==5.0.0
 pyjwt==2.15.1
 alembic==1.20.1
+httpx==0.28.1  # runtime: app/agents/llm.py (optional LLM calls); also the test client
 
 # Transitive dependencies pinned to make installs reproducible.
 Mako==1.4.3

@@ -1,4 +1,4 @@
-"""Regression tests for the second review: demo tenancy, login timing, SQL aggregation."""
+"""Demo runs stay inside the caller's organisation; login timing; dashboard numbers and query counts."""
 import statistics
 
 from sqlalchemy import event
@@ -8,7 +8,7 @@ from app.models import Approval, Organization, User, Workflow
 from app.services import dashboard, seed
 from app.core.security import hash_password
 
-from tests.test_review_regressions import client_for
+from tests.helpers import client_for
 
 
 def _second_org_manager(db):

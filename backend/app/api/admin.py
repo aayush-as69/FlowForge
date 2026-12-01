@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 from app.api import serializers as ser
 from app.core.db import get_db, utcnow
 from app.core.security import require
-from app.integrations.adapters import check_health
+from app.core.config import settings
+from app.integrations.adapters import check_health, email_is_live
 from app.models import AuditEvent, BusinessFunction, Integration, Policy, Vendor, Workflow
 from app.schemas.api import IntegrationUpdate, PolicyUpdate, SimulateIn, VendorUpdate
 from app.services import audit, dashboard, policy_engine, policy_simulator
@@ -95,7 +96,9 @@ def update_vendor(vid: int, body: VendorUpdate, db: Session = Depends(get_db), u
 
 
 def ser_integration(i: Integration) -> dict:
-    return {"id": i.id, "key": i.key, "name": i.name, "description": i.description, "provider": i.provider, "mode": i.mode,
+    live = i.key == "email" and email_is_live()
+    return {"id": i.id, "key": i.key, "name": i.name, "description": i.description,
+            "provider": f"SMTP ({settings.smtp_host})" if live else i.provider, "mode": "live" if live else i.mode,
             "status": i.status, "latency_ms": i.latency_ms, "last_checked_at": i.last_checked_at, "capabilities": i.capabilities,
             "calls_total": i.calls_total, "failures_total": i.failures_total}
 
@@ -181,3 +184,22 @@ def list_functions(db: Session = Depends(get_db), user=Depends(require("workflow
                               "active": sum(by_status.get(x, 0) for x in ("pending", "running", "waiting_human")),
                               "completed": by_status.get("completed", 0)} if f.status == "active" else None})
     return out
+
+
+@functions_info_router.get("/{key}")
+def get_function(key: str, db: Session = Depends(get_db), user=Depends(require("workflows:read"))):
+    """One business function. Data-defined functions also carry the published workflow that runs them."""
+    from app.models import WorkflowDefinitionRecord
+
+    f = db.query(BusinessFunction).filter(BusinessFunction.org_id == user.org_id, BusinessFunction.key == key).first()
+    if f is None:
+        raise HTTPException(404, "Unknown function.")
+    d = (db.query(WorkflowDefinitionRecord)
+         .filter(WorkflowDefinitionRecord.org_id == user.org_id, WorkflowDefinitionRecord.key == key,
+                 WorkflowDefinitionRecord.status == "published")
+         .order_by(WorkflowDefinitionRecord.version.desc()).first())
+    recent = (db.query(Workflow).filter(Workflow.org_id == user.org_id, Workflow.function_key == key)
+              .order_by(Workflow.id.desc()).limit(10).all())
+    return {"key": f.key, "name": f.name, "description": f.description, "status": f.status, "outcome": f.outcome,
+            "definition": {"id": d.id, "version": d.version, "steps": [{"name": s["name"], "type": s["type"]} for s in d.spec["steps"]]} if d else None,
+            "recent": [{"id": w.id, "title": w.title, "status": w.status, "outcome": w.outcome} for w in recent]}
