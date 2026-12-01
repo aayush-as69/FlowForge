@@ -1,4 +1,4 @@
-"""Regression tests for the repository-audit findings (metrics growth, chain forks, request guards, ownership)."""
+"""Metrics growth and purging, audit chain forks, oversized bodies, cross-site writes, request visibility."""
 import threading
 
 import pytest
@@ -10,7 +10,7 @@ from app.main import MAX_BODY_BYTES, app, drain_metrics
 from app.models import ApiMetric, Organization
 from app.services import audit
 
-from tests.test_review_regressions import LAPTOP_REQUEST, client_for
+from tests.helpers import LAPTOP_REQUEST, client_for
 
 
 def _metric_count() -> int:

@@ -5,7 +5,7 @@ from app.models import AuditEvent, Workflow
 from app.services import builder
 from app.services.builder_templates import TEMPLATES
 
-from tests.test_review_regressions import client_for
+from tests.helpers import client_for
 
 SIMPLE = {"steps": [
     {"id": "understand", "type": "extract", "name": "Understand"},
@@ -176,7 +176,7 @@ def test_existing_pages_cope_with_workflows_that_have_no_request(db, users):
 
 def test_other_organisations_cannot_see_or_run_definitions(db, users):
     from app.models import Organization
-    from tests.test_review_regressions import add_user
+    from tests.helpers import add_user
 
     org = Organization(name="Other")
     db.add(org)

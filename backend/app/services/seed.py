@@ -33,6 +33,8 @@ USERS = [
 FUNCTIONS = [
     ("procurement", "Procurement", "From purchase request to purchase order, ERP posting and verified fulfilment.", "active",
      "Request → vendor selection → PO → ERP → verified delivery"),
+    ("expense_approval", "Expense Approval", "Everyday expenses recorded automatically within the limit, routed to a manager above it.", "active",
+     "Expense → limit check → manager approval → recorded"),
     ("finance_ops", "Finance Operations", "Invoice matching, payment runs and month-end reconciliation.", "coming_soon",
      "Invoice → match → approve → pay → reconcile"),
     ("employee_onboarding", "Employee Onboarding", "Accounts, equipment, access and orientation for every new joiner.", "coming_soon",
@@ -105,9 +107,36 @@ INTEGRATIONS = [
 ]
 
 
+DATA_FUNCTIONS = {"expense_approval": "expense-approval"}  # function key -> builder template that defines it
+
+
+def ensure_data_functions(db: Session, org: Organization) -> None:
+    """Functions defined purely as data (a builder spec), no Python workflow module. Idempotent, so existing databases
+    pick them up on the next start."""
+    from app.models import WorkflowDefinitionRecord
+    from app.services.builder_templates import BY_KEY
+
+    changed = False
+    for i, (key, name, desc, status, outcome) in enumerate(FUNCTIONS):
+        if key not in DATA_FUNCTIONS:
+            continue
+        if not db.query(BusinessFunction).filter_by(org_id=org.id, key=key).first():
+            db.add(BusinessFunction(org_id=org.id, key=key, name=name, description=desc, status=status, outcome=outcome, sort_order=i))
+            changed = True
+        tpl = BY_KEY[DATA_FUNCTIONS[key]]
+        if not db.query(WorkflowDefinitionRecord).filter_by(org_id=org.id, key=key).first():
+            db.add(WorkflowDefinitionRecord(
+                org_id=org.id, key=key, version=1, name=name, description=tpl["description"], status="published",
+                spec={**tpl["spec"], "function_key": key}, tests=tpl["tests"], template_key=tpl["key"], published_at=utcnow()))
+            changed = True
+    if changed:
+        db.commit()
+
+
 def seed_base(db: Session, include_demo_users: bool = True) -> Organization:
     org = db.query(Organization).first()
     if org:
+        ensure_data_functions(db, org)
         return org
     org = Organization(name="Meridian Industries")
     db.add(org)
@@ -120,6 +149,7 @@ def seed_base(db: Session, include_demo_users: bool = True) -> Organization:
             db.add(User(org_id=org.id, email=email, name=name, role=role, department=dept, password_hash=pw))
     for i, (key, name, desc, status, outcome) in enumerate(FUNCTIONS):
         db.add(BusinessFunction(org_id=org.id, key=key, name=name, description=desc, status=status, outcome=outcome, sort_order=i))
+    db.flush()
     for key, name, cat, rule, params, sev, desc in POLICIES:
         db.add(Policy(org_id=org.id, key=key, name=name, category=cat, rule_type=rule, params=params, severity=sev, description=desc))
     for name, approved, avail, pm, hm, days, rating, warranty, rel, comp, cats, email in VENDORS:
@@ -134,6 +164,7 @@ def seed_base(db: Session, include_demo_users: bool = True) -> Organization:
     for key, name, desc, provider, caps in INTEGRATIONS:
         db.add(Integration(org_id=org.id, key=key, name=name, description=desc, provider=provider, mode="mock",
                            status="connected", latency_ms=60, last_checked_at=utcnow(), capabilities=caps))
+    ensure_data_functions(db, org)
     db.commit()
     return org
 

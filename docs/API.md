@@ -7,7 +7,7 @@ Validation errors return HTTP 422 with an `errors` array.
 | Area | Method & path | Permission | Notes |
 |---|---|---|---|
 | auth | `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | public / session | bcrypt, persistent login throttling, audited |
-| functions | `GET /functions` · `GET /functions/procurement/scenarios` · `POST /functions/procurement/demo` | workflows:read / requests:create | demo runs the workflow engine |
+| functions | `GET /functions` · `GET /functions/{key}` (data-defined functions include their published workflow) · `GET /functions/procurement/scenarios` · `POST /functions/procurement/demo` | workflows:read / requests:create | demo runs the workflow engine |
 | requests | `POST /requests` · `GET /requests` · `GET/PATCH /requests/{id}` · `POST /requests/{id}/execute` | requests:create | extraction on create; PATCH = human correction; execute → 202 |
 | workflows | `GET /workflows` · `GET /workflows/{id}` · `GET /workflows/{id}/steps` · `GET /workflows/{id}/audit` | workflows:read | requesters see only their own |
 | | `POST /workflows/{id}/retry` · `POST /workflows/{id}/cancel` | workflows:operate | retry resumes persisted state |
@@ -16,7 +16,7 @@ Validation errors return HTTP 422 with an `errors` array.
 | exceptions | `GET /exceptions` · `GET /exceptions/summary` · `GET /exceptions/{id}` | exceptions:read | exception review and resolution |
 | policies | `GET /policies` · `PATCH /policies/{id}` | policies:read / policies:write | validated, versioned and audited |
 | vendors | `GET /vendors` · `PATCH /vendors/{id}` | vendors:read / vendors:write | |
-| integrations | `GET /integrations` · `POST /integrations/{key}/check` · `PATCH /integrations/{key}` | integrations:read / integrations:manage | adapters are simulated in this release |
+| integrations | `GET /integrations` · `POST /integrations/{key}/check` · `PATCH /integrations/{key}` | integrations:read / integrations:manage | adapters are simulated, except email, which is live when `SMTP_HOST` is set |
 | audit | `GET /audit` · `GET /audit/verify` | audit:read | verify recomputes the hash chain; forks from concurrent writers are reported, not failed |
 | dashboard | `GET /dashboard/summary` · `GET /dashboard/observability` | dashboard:read | keep metrics scoped to the authenticated organisation |
 | explainability | `GET /workflows/{id}/explanation` · `GET /workflows/{id}/cost` | workflows:read / dashboard:read | explanation is built only from stored facts (no model call); cost is an estimate from the `ROI_*` assumptions |

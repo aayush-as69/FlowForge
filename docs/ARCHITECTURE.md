@@ -16,7 +16,7 @@ Browser ──► Next.js (JSX UI, /api/health, proxy)  ──/api/*──►  F
 | `exceptions/engine.py` | detect → classify → recoverable? → retry → auto-resolve (resolvers) → escalate to human → record → resume |
 | `services/approvals.py` | Human-in-the-loop: approve / reject / modify / escalate, RBAC + separation of duties, then workflow resume |
 | `agents/` | `extraction` (LLM with strict JSON + deterministic fallback), `planner`, `explain`, `llm` client, `tools` (explicit tool registry) |
-| `integrations/adapters.py` | ERP, CRM, Email, Vendor DB, HR, Accounting, Document storage adapters (simulated; swap for live clients) |
+| `integrations/adapters.py` | ERP, CRM, Email, Vendor DB, HR, Accounting, Document storage adapters (simulated; email is live over SMTP when `SMTP_HOST` is set; swap the rest for live clients) |
 | `services/audit.py` | Append-only audit events for every important action |
 | `services/runner.py` | Background execution (thread pool), resume of interrupted workflows on start-up |
 
