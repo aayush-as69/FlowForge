@@ -55,7 +55,28 @@ jobs:
 
   container:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: flowforge
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: flowforge
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U flowforge" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - name: Build production image
         run: docker build --tag flowforge:ci .
+      - name: Smoke-test the image (migrate, start, health, login)
+        run: |
+          docker run -d --name ff --network host --entrypoint sh \
+            -e DATABASE_URL=postgresql://flowforge:ci-only-password@127.0.0.1:5432/flowforge -e SECRET_KEY=ci-only-secret-ci-only-secret-0123456789 \
+            -e FLOWFORGE_ADMIN_EMAIL=ci@example.com -e FLOWFORGE_ADMIN_PASSWORD=ci-only-password-123 \
+            flowforge:ci scripts/render-start.sh
+          for i in $(seq 1 40); do curl -fs localhost:3000/api/health && break; sleep 3; done
+          curl -fs localhost:3000/api/health
+          curl -fs -X POST localhost:3000/api/auth/login -H 'content-type: application/json' \
+            -d '{"email":"ci@example.com","password":"ci-only-password-123"}' -o /dev/null
+          docker logs ff | tail -20

@@ -4,7 +4,7 @@
 
 ### Automate the function. Not just the task.
 
-AI-native automation that takes a whole business function from first input to finished outcome: **Input → Understand → Plan → Decide → Execute → Verify → Resolve → Outcome**. The MVP function is **Procurement** — a natural-language request becomes a validated, approved purchase order with a full audit trail.
+AI-native automation that takes a whole business function from first input to finished outcome: **Input → Understand → Plan → Decide → Execute → Verify → Resolve → Outcome**. Two functions ship: **Procurement** (code: a natural-language request becomes a validated, approved purchase order with a full audit trail) and **Expense Approval** (pure data: a published Workflow Builder spec, with no Python module).
 
 [![CI](https://github.com/aayush-as69/FlowForge/actions/workflows/ci.yml/badge.svg)](https://github.com/aayush-as69/FlowForge/actions/workflows/ci.yml)
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)
@@ -57,11 +57,12 @@ Browser ──► Next.js (UI, /api/health, proxy) ──/api/*──► FastAPI
 |---|---|---|
 | **Workflow engine** | `backend/app/workflows/engine.py` | Generic: steps, states, conditions, approvals, rewind, retry, resume |
 | **Procurement** | `backend/app/workflows/procurement.py` | The *only* procurement-specific code: handlers, exception specs, resolvers |
+| **Expense Approval** | `backend/app/services/seed.py` (`DATA_FUNCTIONS`) | A second function with no code of its own: a function row plus a published builder spec (`spec.function_key`). Add another by adding a template and one line |
 | **Policy engine** | `backend/app/services/policy_engine.py` | Pure functions over policy rows (`rule_type` + params) |
 | **Decisions** | `backend/app/decisions` | Level 1/2/3 autonomy with rule trace |
 | **Exceptions** | `backend/app/exceptions` | Detect, classify, retry, resolve, escalate |
 | **Agents** | `backend/app/agents` | Extraction (LLM + deterministic fallback), planner, explanations, tool registry |
-| **Integrations** | `backend/app/integrations` | ERP, CRM, email, vendor DB, HR, accounting, document storage — **simulated** adapters |
+| **Integrations** | `backend/app/integrations` | ERP, CRM, email, vendor DB, HR, accounting, document storage — **simulated** adapters, except email, which sends real mail when `SMTP_HOST` is set |
 | **API** | `backend/app/api` | REST handlers: auth, requests, workflows, approvals, exceptions, admin |
 | **UI** | `src/app`, `src/components` | Next.js App Router + Tailwind, plain JavaScript/JSX |
 
@@ -119,6 +120,10 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 | `DEMO_PASSWORD` | – | Password for seeded demo accounts |
 | `TRUSTED_PROXY_HOPS` | – | Number of trusted load balancers appending to `X-Forwarded-For` (Render: `1`). Default `0` ignores the header; used only for the per-IP login throttle |
 | `RATE_LIMIT_PER_MIN` / `RATE_LIMIT_WRITES_PER_MIN` | `600` / `120` | Per-user request budget per minute for signed-in API traffic (reads / writes). Over budget returns `429` with `Retry-After`. `0` disables. Counted per process, so with N workers the effective limit is up to N times higher |
+| `SMTP_HOST` / `SMTP_PORT` | – / `587` | Set `SMTP_HOST` to send real email instead of the simulated adapter. Leave empty to stay simulated |
+| `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | – | SMTP login and the From address |
+| `SMTP_STARTTLS` / `SMTP_TIMEOUT` | `1` / `10` | Use STARTTLS; connection timeout in seconds |
+| `SMTP_REDIRECT_TO` | – | Sandbox: deliver every message to this one inbox, with the real recipient in the subject. Without it, mail to reserved demo domains (`*.example`) is skipped, not faked |
 | `NEXT_PUBLIC_DEMO_LOGIN` | – | `1` shows demo role shortcuts on the sign-in page (build-time). Off by default |
 | `FF_DEMO_MODE` | `1` dev / `0` production | Enables scripted demo scenarios (`demo:run`) |
 | `LLM_API_KEY` | – | Omit to use the heuristic extractor (`OPENAI_API_KEY` also works) |
@@ -133,7 +138,7 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 | `npm run dev` | Start the Next.js dev server |
 | `npm run build` / `npm start` | Production build / serve |
 | `npm run lint` | ESLint |
-| `npm test` | Frontend tests (currently covers the safe-redirect helper) |
+| `npm test` | Frontend tests: pure helpers, UI components and page-level tests with a stubbed API |
 | `cd backend && PYTHONPATH=. python -m pytest tests -q` | Backend tests |
 
 ---

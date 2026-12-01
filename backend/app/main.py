@@ -5,6 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from sqlalchemy import text
+from sqlalchemy.pool import StaticPool
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -15,7 +16,7 @@ from app.core import db as database
 from app.core.db import get_db
 from app.core.config import settings
 from app.core.security import decode_token, extract_token, rate_limit_check
-from app.models import ApiMetric, RevokedToken, User
+from app.models import ApiMetric, Organization, RevokedToken, User
 from app.services import runner, seed
 
 log = logging.getLogger("flowforge")
@@ -33,6 +34,9 @@ def _bootstrap():
         if settings.seed_demo:
             seed.seed_base(db)
             seed.seed_history(db)
+        # Data-defined functions (e.g. Expense Approval) are not demo data: existing tenants pick them up on start.
+        for org in db.query(Organization).all():
+            seed.ensure_data_functions(db, org)
     n = runner.resume_interrupted()
     if n:
         log.info("resumed %s interrupted workflow(s)", n)
@@ -125,6 +129,11 @@ def _submit_metric(sub, path: str, status_code: int, duration_ms: int) -> None:
         if _metrics_pending >= _METRICS_MAX_PENDING:
             return
         _metrics_pending += 1
+    if isinstance(database.engine.pool, StaticPool):
+        # In-memory SQLite shares ONE connection between all sessions; a writer thread would interleave its commit/rollback
+        # with the request's own transaction. Persist inline there (only tests and throwaway demos use that mode).
+        _persist_metric(sub, path, status_code, duration_ms)
+        return
     _metrics_pool.submit(_persist_metric, sub, path, status_code, duration_ms)
 
 

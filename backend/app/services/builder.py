@@ -70,6 +70,9 @@ def validate_spec(spec: Any) -> list[str]:
     if not isinstance(spec, dict) or not isinstance(spec.get("steps"), list):
         return ["spec must be an object with a 'steps' list"]
     steps = spec["steps"]
+    fk = spec.get("function_key")
+    if fk is not None and not (isinstance(fk, str) and ID_RE.match(fk)):
+        return ["function_key must be lowercase letters, digits or _ (start with a letter)"]
     if not steps:
         return ["add at least one step"]
     if len(steps) > MAX_STEPS:
@@ -341,5 +344,5 @@ def build_definition(record) -> WorkflowDefinition:
         wf.outcome = f"Completed '{record.name}' v{record.version}"
         return []
 
-    return WorkflowDefinition(key=f"custom:{record.id}", function_key="custom", name=f"{record.name} v{record.version}",
+    return WorkflowDefinition(key=f"custom:{record.id}", function_key=(spec.get("function_key") or "custom"), name=f"{record.name} v{record.version}",
                               steps=steps, completion_criteria=criteria)

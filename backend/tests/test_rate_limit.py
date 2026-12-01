@@ -1,7 +1,7 @@
 """Per-user rate limiting on authenticated endpoints."""
 from app.core.config import settings
 
-from tests.test_review_regressions import client_for
+from tests.helpers import client_for
 
 
 def test_reads_are_limited_per_user_with_retry_after(db, users, monkeypatch):
