@@ -76,6 +76,15 @@ class Settings:
         # Per-user request budget per minute for signed-in traffic, per process. 0 disables.
         self.rate_limit_per_min = int(os.getenv("RATE_LIMIT_PER_MIN", "600"))
         self.rate_limit_writes_per_min = int(os.getenv("RATE_LIMIT_WRITES_PER_MIN", "120"))
+        # Real email: leave SMTP_HOST empty to keep the simulated adapter.
+        self.smtp_host = os.getenv("SMTP_HOST", "").strip()
+        self.smtp_port = int(os.getenv("SMTP_PORT", "587"))
+        self.smtp_user = os.getenv("SMTP_USER", "")
+        self.smtp_password = os.getenv("SMTP_PASSWORD", "")
+        self.smtp_from = os.getenv("SMTP_FROM", "")
+        self.smtp_starttls = os.getenv("SMTP_STARTTLS", "1") == "1"
+        self.smtp_timeout = float(os.getenv("SMTP_TIMEOUT", "10"))
+        self.smtp_redirect_to = os.getenv("SMTP_REDIRECT_TO", "").strip()  # sandbox: deliver everything to one inbox
         self.retry_backoff = float(os.getenv("FF_RETRY_BACKOFF", "0.8"))
         self.sync_runner = os.getenv("FF_SYNC_RUNNER", "0") == "1"
         # Assumptions behind the savings estimate (shown next to every figure in the UI; override per deployment).

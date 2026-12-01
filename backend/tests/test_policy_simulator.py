@@ -2,7 +2,7 @@
 from app.models import Policy
 from app.services import policy_simulator, seed
 
-from tests.test_review_regressions import client_for
+from tests.helpers import client_for
 
 
 def _policy(db, rule_type):

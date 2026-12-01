@@ -4,8 +4,8 @@ from app.core.config import settings
 from app.services import analytics, seed
 from app.models import Approval, Workflow
 
-from tests.test_review_regressions import client_for
-from tests.test_roadmap1 import LAPTOP_REQUEST, ROUTINE, _run
+from tests.helpers import client_for
+from tests.helpers import LAPTOP_REQUEST, ROUTINE, run_request as _run
 
 
 def test_overview_numbers_match_the_database(db, users):

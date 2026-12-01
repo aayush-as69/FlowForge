@@ -1,19 +1,7 @@
 """Explainability and Action Center."""
 from app.models import Organization, User
-from app.services import requests as rs
-from app.workflows import engine as wf_engine
 
-from tests.test_review_regressions import LAPTOP_REQUEST, client_for
-
-ROUTINE = "Need 5 wireless keyboard and mouse sets for the support team. Budget ₹20,000. Needed by next Friday."
-
-
-def _run(db, users, text, who="requester"):
-    req = rs.create_request(db, users[who], text=text, fields=None, source="text", demo_faults=[])
-    wf = rs.start_workflow(db, req, users[who], step_delay=0)
-    wf_engine.run(db, wf.id)
-    return wf
-
+from tests.helpers import LAPTOP_REQUEST, ROUTINE, client_for, run_request as _run
 
 def test_explanation_of_an_autonomous_workflow(db, users):
     wf = _run(db, users, ROUTINE)

@@ -1,67 +1,25 @@
-"""Regression tests for the code-review findings:
+"""Access control and approval decisions:
 
 1. cross-tenant access to approvals / exceptions / dashboards / integrations
-2. 'Modify' decisions that pick an ineligible vendor were accepted, then silently ignored
-3. a non-numeric vendor_id in a modification caused HTTP 500
-4. an admin could approve their own request (separation of duties)
-5. the login throttle could be bypassed with whitespace/case variants of the e-mail
-(6, the open redirect on the login page, is covered by src/lib/safe-redirect.test.mjs)
+2. 'Modify' decisions that pick an ineligible vendor are refused (never silently ignored)
+3. a non-numeric vendor_id in a modification is a 422, not a 500
+4. an admin cannot approve their own request (separation of duties)
+5. the login throttle treats whitespace/case variants of an e-mail as one account
+(The open redirect on the login page is covered by src/lib/safe-redirect.test.mjs.)
 """
 import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
-from app.core.security import hash_password
 from app.main import app
-from app.models import (Approval, BusinessFunction, Integration, Organization, PurchaseOrder, User, Vendor, Workflow,
+from app.models import (Approval, BusinessFunction, Integration, Organization, PurchaseOrder, User, Workflow,
                         WorkflowException)
 from app.services import approvals
 from app.services import requests as rs
 from app.workflows import engine
 
-NETWORK_REQUEST = ("Purchase 4 network switches for the Pune office. Budget ₹3,80,000. Required by next Friday. "
-                   "Purpose: team expansion")
-LAPTOP_REQUEST = "Purchase a laptop for a new employee joining next Monday. Budget ₹1,00,000."
-
-
-def client_for(who: str, password: str | None = None, host: str | None = None) -> TestClient:
-    kwargs = {"client": (host, 50000)} if host else {}
-    c = TestClient(app, raise_server_exceptions=False, **kwargs)
-    email = who if "@" in who else f"{who}@flowforge.demo"
-    r = c.post("/api/auth/login", json={"email": email, "password": password or settings.demo_password})
-    assert r.status_code == 200, r.text
-    return c
-
-
-def add_user(db, *, org_id: int, email: str, role: str, password: str = "pw-for-tests") -> str:
-    db.add(User(org_id=org_id, email=email, name=email.split("@")[0].title(), role=role,
-                password_hash=hash_password(password), is_active=True))
-    db.commit()
-    return password
-
-
-def vendor_ids(db) -> dict[str, int]:
-    return {v.name: v.id for v in db.query(Vendor).all()}
-
-
-def start_primary_demo(admin) -> int:
-    """Laptop scenario: Bluepeak is 18% above its historical average -> price-anomaly review for an approver."""
-    r = admin.post("/api/functions/procurement/demo", json={"scenario": "laptop_primary"})
-    assert r.status_code == 202, r.text
-    return r.json()["workflow_id"]
-
-
-def pending_approval(client) -> dict:
-    items = client.get("/api/approvals").json()["items"]
-    assert items, "expected a pending approval"
-    return items[0]
-
-
-def decide(client, approval_id: int, action: str, note: str = "reviewed", modification=None):
-    body = {"action": action, "note": note}
-    if modification is not None:
-        body["modification"] = modification
-    return client.post(f"/api/approvals/{approval_id}/decision", json=body)
+from tests.helpers import (NETWORK_REQUEST, LAPTOP_REQUEST, add_user, client_for, decide, pending_approval, start_primary_demo,
+                           vendor_ids)
 
 
 # --------------------------------------------------------------------------------------------------
