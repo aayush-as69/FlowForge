@@ -9,7 +9,7 @@ export default function Functions() {
   const state = useApi("/functions");
   return (
     <>
-      <PageHeader title="Business functions" subtitle="FlowForge takes ownership of an entire function — from first input to finished outcome. Procurement is live; the rest reuse the same engines." />
+      <PageHeader title="Business functions" subtitle="FlowForge takes ownership of an entire function — from first input to finished outcome. Procurement is built in code; Expense Approval, IT Access and Invoice Processing are pure data on the same engines; the rest are planned." />
       <Async state={state} skeletonRows={5}>
         {(fns) => (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -22,7 +22,7 @@ export default function Functions() {
                   <p className="mt-1 text-sm text-slate-600">{f.description}</p>
                   <div className="mt-3 rounded bg-slate-50 px-2.5 py-1.5 font-mono text-[11px] text-slate-500">{f.outcome}</div>
                   {active && f.stats && <div className="mt-4 flex gap-6 text-sm"><div><div className="tnum text-xl font-semibold">{f.stats.active}</div><div className="text-[11px] text-slate-500">active</div></div><div><div className="tnum text-xl font-semibold">{f.stats.completed}</div><div className="text-[11px] text-slate-500">completed</div></div><div><div className="tnum text-xl font-semibold">{f.stats.total}</div><div className="text-[11px] text-slate-500">total</div></div></div>}
-                  {active ? <div className="mt-4"><Button variant="primary" size="sm">Open procurement →</Button></div> : <div className="mt-4 text-xs text-slate-400">Planned on the same engine — no platform rebuild required.</div>}
+                  {active ? <div className="mt-4"><Button variant="primary" size="sm">Open {f.name} →</Button></div> : <div className="mt-4 text-xs text-slate-400">Planned on the same engine — no platform rebuild required.</div>}
                 </Card>
               );
               return active ? <Link key={f.key} href={`/functions/${f.key}`}>{body}</Link> : <div key={f.key} aria-disabled>{body}</div>;

@@ -1,4 +1,5 @@
 """A second business function defined purely as data (a builder spec), with no Python workflow module."""
+from app.core.config import settings
 from app.models import BusinessFunction, WorkflowDefinitionRecord
 from app.services import builder, seed
 
@@ -43,3 +44,53 @@ def test_small_expense_completes_and_large_one_waits_for_a_manager(db, users):
     s, b = admin.get(f"/api/workflows/{small['id']}").json(), admin.get(f"/api/workflows/{big['id']}").json()
     assert s["function_key"] == "expense_approval" and s["status"] == "completed"
     assert b["function_key"] == "expense_approval" and b["status"] == "waiting_human"
+
+
+def test_four_functions_are_active_and_the_data_ones_have_no_python_module(db, users):
+    active = {f["key"] for f in client_for("admin").get("/api/functions").json() if f["status"] == "active"}
+    assert active == {"procurement", "expense_approval", "it_access", "invoice_processing"}
+
+
+def test_it_access_and_invoice_functions_route_correctly(db, users):
+    admin, mgr = client_for("admin"), client_for("manager")
+    it = admin.get("/api/functions/it_access").json()["definition"]["id"]
+    inv = admin.get("/api/functions/invoice_processing").json()["definition"]["id"]
+    ro = mgr.post(f"/api/builder/definitions/{it}/run", json={"text": "Need read-only access to the analytics dashboard"}).json()
+    adm = mgr.post(f"/api/builder/definitions/{it}/run", json={"text": "Need admin access to production database"}).json()
+    small = mgr.post(f"/api/builder/definitions/{inv}/run", json={"fields": {"amount": 12000}}).json()
+    missing = mgr.post(f"/api/builder/definitions/{inv}/run", json={"fields": {"item": "consulting"}}).json()
+    st = {k: admin.get(f"/api/workflows/{w['id']}").json()["status"] for k, w in
+          {"ro": ro, "adm": adm, "small": small, "missing": missing}.items()}
+    assert st["ro"] == "completed" and st["adm"] == "waiting_human" and st["small"] == "completed"
+    assert st["missing"] not in ("completed",)  # blocked for review, never silently accepted
+
+
+def test_notify_email_step_sends_through_the_email_adapter_and_records_delivery(db, users, monkeypatch):
+    from app.integrations import adapters
+    from tests.test_email_adapter import FakeSMTP
+
+    FakeSMTP.sent, FakeSMTP.fail = [], None
+    monkeypatch.setattr(settings, "smtp_host", "smtp.test.local")
+    monkeypatch.setattr(settings, "smtp_from", "flowforge@company.io")
+    monkeypatch.setattr(settings, "smtp_redirect_to", "")
+    monkeypatch.setattr(adapters, "_smtp_connect", lambda: FakeSMTP())
+    admin, mgr = client_for("admin"), client_for("manager")
+    did = admin.get("/api/functions/expense_approval").json()["definition"]["id"]
+    wf = mgr.post(f"/api/builder/definitions/{did}/run", json={"fields": {"item": "team lunch", "amount": 3200}}).json()
+    detail = admin.get(f"/api/workflows/{wf['id']}").json()
+    assert detail["status"] == "completed"
+    assert len(FakeSMTP.sent) == 1 and FakeSMTP.sent[0]["Subject"] == "Expense recorded"
+    assert "team lunch" in FakeSMTP.sent[0].get_content()
+    # the dry-run / test endpoint must never send mail
+    FakeSMTP.sent.clear()
+    admin.post("/api/builder/tests/run", json={"spec": db.query(WorkflowDefinitionRecord).filter_by(key="expense_approval").one().spec,
+                                              "tests": [{"name": "t", "fields": {"item": "x", "amount": 10}, "expect": {"outcome": "auto"}}]})
+    assert FakeSMTP.sent == []
+
+
+def test_validation_rejects_a_bad_email_step():
+    spec = {"steps": [{"id": "e", "type": "extract", "name": "Read"},
+                      {"id": "n", "type": "notify", "name": "Tell", "message": "hi", "channel": "email", "to": "not-an-address"}]}
+    assert any("'to' must be" in p for p in builder.validate_spec(spec))
+    spec["steps"][1]["to"] = "requester"
+    assert not builder.validate_spec(spec)

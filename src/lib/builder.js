@@ -3,7 +3,7 @@ export const STEP_TYPES = {
   extract: { label: "Understand request", hint: "Reads the request text into fields such as item, quantity and amount." },
   rule: { label: "Policy check", hint: "Checks conditions. If they fail, flag the case for approval or block it for review." },
   approval: { label: "Human approval", hint: "Waits for a person with at least the chosen role." },
-  notify: { label: "Notify", hint: "Records a notification in the audit trail (nothing is sent externally)." },
+  notify: { label: "Notify", hint: "Records a notification in the audit trail, and can also send it as an email (dry runs never send)." },
 };
 export const FIELDS = ["amount", "quantity", "category", "item", "purpose", "requirements", "required_date_text", "text"];
 export const NUMERIC = ["amount", "quantity"];
@@ -75,7 +75,7 @@ export function describeStep(s) {
     return `${c || "no conditions"} → otherwise ${s.on_fail === "block" ? "block for review" : "flag for approval"}`;
   }
   if (s.type === "approval") return `${s.when === "flagged" ? "Only if flagged" : "Always"} · ${s.role}`;
-  if (s.type === "notify") return s.message || "no message";
+  if (s.type === "notify") return `${s.channel === "email" ? `Email ${s.to || "requester"}: ` : ""}${s.message || "no message"}`;
   return STEP_TYPES[s.type]?.hint || "";
 }
 

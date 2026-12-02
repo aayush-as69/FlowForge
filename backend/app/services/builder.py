@@ -7,9 +7,11 @@ Supported step types:
   extract   understand the request text into fields (item, quantity, amount, category, …)
   rule      check conditions on those fields; on failure either flag the case for approval or block it for review
   approval  ask a person with at least the given role (always, or only when an earlier rule flagged the case)
-  notify    record a notification (audit-logged; no external system is contacted)
+  notify    record a notification (audit-logged). With channel "email" it also sends a real email through the email
+            integration (live only when SMTP is configured; otherwise the send is simulated), to the person who started
+            the workflow ("to": "requester") or to a fixed address. Dry runs and tests never send anything.
 
-Limits worth knowing: steps run in order (no parallel branches or timers) and "notify" does not send real messages.
+Limits worth knowing: steps run in order (no parallel branches or timers).
 """
 from __future__ import annotations
 
@@ -20,8 +22,10 @@ from typing import Any
 from app.agents import extraction
 from app.exceptions import engine as exception_engine
 from app.exceptions.engine import ExceptionSpec
+from app.models import User
 from app.workflows.types import ApprovalSpec, FlowException, StepContext, StepDef, StepResult, WorkflowDefinition
 
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 STEP_TYPES = {"extract": "Understand request", "rule": "Policy check", "approval": "Human approval", "notify": "Notify"}
 OPS = {"<", "<=", ">", ">=", "==", "!=", "in", "contains", "exists"}
 FIELDS = ("item", "category", "quantity", "amount", "purpose", "required_date_text", "requirements", "text")
@@ -127,6 +131,15 @@ def validate_spec(spec: Any) -> list[str]:
             msg = s.get("message")
             if not isinstance(msg, str) or not msg.strip() or len(msg) > 300:
                 problems.append(f"{where}: needs a message (max 300 characters)")
+            channel = s.get("channel", "log")
+            if channel not in ("log", "email"):
+                problems.append(f"{where}: channel must be 'log' or 'email'")
+            elif channel == "email":
+                to = s.get("to", "requester")
+                if to != "requester" and not (isinstance(to, str) and EMAIL_RE.match(to)):
+                    problems.append(f"{where}: 'to' must be 'requester' or an email address")
+            if not isinstance(s.get("subject", ""), str) or len(s.get("subject", "")) > 150:
+                problems.append(f"{where}: subject must be text (max 150 characters)")
     if steps and not problems:
         if not extracted:
             problems.append("add an 'extract' step so rules have fields to check")
@@ -257,7 +270,10 @@ def dry_run(spec: dict, text: str | None = None, fields: dict | None = None, tod
             else:
                 row.update(result="skipped", detail="No rule flagged this case")
         elif kind == "notify":
-            row.update(result="notified", detail=_render(s["message"], f))
+            if s.get("channel") == "email":
+                row.update(result="notified", detail=f"Would email {s.get('to', 'requester')}: {_render(s['message'], f)}")
+            else:
+                row.update(result="notified", detail=_render(s["message"], f))
         trace.append(row)
     return {"outcome": outcome, "role": role, "fields": f, "trace": trace}
 
@@ -326,9 +342,21 @@ def _handlers(step: dict):
 
     def notify(sctx: StepContext) -> StepResult:
         text = _render(step["message"], sctx.ctx.get("fields", {}))
-        sctx.audit("notification.recorded", actor_type="system", actor="FlowForge Workflow", output={"message": text},
-                   result="ok", reason="Notification recorded (not sent externally)")
-        return StepResult(output={"message": text}, decision="Recorded", reason=text,
+        delivery = None
+        if step.get("channel") == "email":
+            to = step.get("to", "requester")
+            if to == "requester":
+                owner = sctx.db.get(User, sctx.workflow.created_by) if sctx.workflow.created_by else None
+                to = owner.email if owner else None
+            if to:
+                sent = sctx.tool("email.send", to=to, subject=step.get("subject") or f"{sctx.workflow.title}", body=text)
+                delivery = {"to": to, "delivery": sent.get("delivery"), "queued": sent.get("queued"), "message_id": sent.get("message_id")}
+            else:
+                delivery = {"to": None, "delivery": "skipped", "reason": "no recipient: the workflow has no starting user"}
+        out = {"message": text, **({"email": delivery} if delivery else {})}
+        sctx.audit("notification.recorded", actor_type="system", actor="FlowForge Workflow", output=out, result="ok",
+                   reason="Notification recorded" + (f" and emailed ({delivery['delivery']})" if delivery else " (not sent externally)"))
+        return StepResult(output=out, decision="Emailed" if delivery and delivery.get("queued") else "Recorded", reason=text,
                           ctx_patch={"notifications": [*sctx.ctx.get("notifications", []), text]})
 
     return {"extract": extract, "rule": rule, "approval": approval, "notify": notify}[kind]
@@ -338,11 +366,14 @@ def build_definition(record) -> WorkflowDefinition:
     spec = record.spec
     steps = [StepDef(key=s["id"], name=s["name"], handler=_handlers(s),
                      kind={"extract": "automated", "rule": "decision", "approval": "approval", "notify": "automated"}[s["type"]],
-                     action=STEP_TYPES[s["type"]]) for s in spec["steps"]]
+                     action=STEP_TYPES[s["type"]],
+                     allowed_tools=("email.send",) if s["type"] == "notify" and s.get("channel") == "email" else ()) for s in spec["steps"]]
 
     def criteria(db, wf):
         wf.outcome = f"Completed '{record.name}' v{record.version}"
         return []
 
     return WorkflowDefinition(key=f"custom:{record.id}", function_key=(spec.get("function_key") or "custom"), name=f"{record.name} v{record.version}",
-                              steps=steps, completion_criteria=criteria)
+                              steps=steps, completion_criteria=criteria,
+                              # least privilege: a workflow only gets the email scope if one of its steps actually sends mail
+                              agent_scopes=frozenset({"email:send"}) if any(st.get("channel") == "email" for st in spec["steps"] if st["type"] == "notify") else frozenset())

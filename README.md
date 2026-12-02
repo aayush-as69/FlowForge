@@ -4,7 +4,7 @@
 
 ### Automate the function. Not just the task.
 
-AI-native automation that takes a whole business function from first input to finished outcome: **Input → Understand → Plan → Decide → Execute → Verify → Resolve → Outcome**. Two functions ship: **Procurement** (code: a natural-language request becomes a validated, approved purchase order with a full audit trail) and **Expense Approval** (pure data: a published Workflow Builder spec, with no Python module).
+AI-native automation that takes a whole business function from first input to finished outcome: **Input → Understand → Plan → Decide → Execute → Verify → Resolve → Outcome**. Four functions ship: **Procurement** (code: a natural-language request becomes a validated, approved purchase order with a full audit trail) and **Expense Approval**, **IT Access Requests** and **Invoice Processing** (pure data: published Workflow Builder specs, with no Python module).
 
 [![CI](https://github.com/aayush-as69/FlowForge/actions/workflows/ci.yml/badge.svg)](https://github.com/aayush-as69/FlowForge/actions/workflows/ci.yml)
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)
@@ -57,7 +57,7 @@ Browser ──► Next.js (UI, /api/health, proxy) ──/api/*──► FastAPI
 |---|---|---|
 | **Workflow engine** | `backend/app/workflows/engine.py` | Generic: steps, states, conditions, approvals, rewind, retry, resume |
 | **Procurement** | `backend/app/workflows/procurement.py` | The *only* procurement-specific code: handlers, exception specs, resolvers |
-| **Expense Approval** | `backend/app/services/seed.py` (`DATA_FUNCTIONS`) | A second function with no code of its own: a function row plus a published builder spec (`spec.function_key`). Add another by adding a template and one line |
+| **Expense Approval, IT Access, Invoice Processing** | `backend/app/services/seed.py` (`DATA_FUNCTIONS`) | Functions with no code of their own: a function row plus a published builder spec (`spec.function_key`). Add another by adding a template and one line |
 | **Policy engine** | `backend/app/services/policy_engine.py` | Pure functions over policy rows (`rule_type` + params) |
 | **Decisions** | `backend/app/decisions` | Level 1/2/3 autonomy with rule trace |
 | **Exceptions** | `backend/app/exceptions` | Detect, classify, retry, resolve, escalate |
