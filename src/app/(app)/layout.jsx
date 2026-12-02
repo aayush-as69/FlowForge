@@ -68,7 +68,7 @@ function Shell({ children }) {
         <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur">
           <div className="flex items-center gap-3">
             <button className="rounded p-1 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="Open navigation" onClick={() => setOpen(true)}>☰</button>
-            <span className="hidden text-xs text-slate-500 sm:inline">Meridian Industries · <span className="font-medium text-slate-700">Procurement</span> function</span>
+            <span className="hidden text-xs text-slate-500 sm:inline"><span className="font-medium text-slate-700">Meridian Industries</span></span>
           </div>
           <div className="flex items-center gap-3">
             <div className="text-right leading-tight">

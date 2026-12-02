@@ -35,6 +35,10 @@ FUNCTIONS = [
      "Request → vendor selection → PO → ERP → verified delivery"),
     ("expense_approval", "Expense Approval", "Everyday expenses recorded automatically within the limit, routed to a manager above it.", "active",
      "Expense → limit check → manager approval → recorded"),
+    ("it_access", "IT Access Requests", "Read-only tool access is granted automatically; privileged or production access goes to an admin.", "active",
+     "Request → risk check → admin approval → requester emailed"),
+    ("invoice_processing", "Invoice Processing", "Invoices under the payment limit are accepted; larger ones go to an approver; missing amounts are blocked.", "active",
+     "Invoice → amount check → approver → ready to post"),
     ("finance_ops", "Finance Operations", "Invoice matching, payment runs and month-end reconciliation.", "coming_soon",
      "Invoice → match → approve → pay → reconcile"),
     ("employee_onboarding", "Employee Onboarding", "Accounts, equipment, access and orientation for every new joiner.", "coming_soon",
@@ -107,7 +111,7 @@ INTEGRATIONS = [
 ]
 
 
-DATA_FUNCTIONS = {"expense_approval": "expense-approval"}  # function key -> builder template that defines it
+DATA_FUNCTIONS = {"expense_approval": "expense-approval", "it_access": "it-access-request", "invoice_processing": "invoice-processing"}  # function key -> builder template that defines it
 
 
 def ensure_data_functions(db: Session, org: Organization) -> None:
@@ -124,7 +128,13 @@ def ensure_data_functions(db: Session, org: Organization) -> None:
             db.add(BusinessFunction(org_id=org.id, key=key, name=name, description=desc, status=status, outcome=outcome, sort_order=i))
             changed = True
         tpl = BY_KEY[DATA_FUNCTIONS[key]]
-        if not db.query(WorkflowDefinitionRecord).filter_by(org_id=org.id, key=key).first():
+        existing = db.query(WorkflowDefinitionRecord).filter_by(org_id=org.id, key=key).order_by(WorkflowDefinitionRecord.version.desc()).first()
+        if existing is not None:
+            wanted = {**tpl["spec"], "function_key": key}
+            if existing.created_by is None and existing.version == 1 and existing.spec != wanted:
+                existing.spec, existing.tests = wanted, tpl["tests"]  # untouched seeded definition: pick up template improvements
+                changed = True
+        else:
             db.add(WorkflowDefinitionRecord(
                 org_id=org.id, key=key, version=1, name=name, description=tpl["description"], status="published",
                 spec={**tpl["spec"], "function_key": key}, tests=tpl["tests"], template_key=tpl["key"], published_at=utcnow()))

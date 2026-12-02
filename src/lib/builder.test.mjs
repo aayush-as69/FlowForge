@@ -53,3 +53,9 @@ test("validation problems are listed, other errors fall back to the message", ()
   assert.deepEqual(problemsOf(new Error("boom")), ["boom"]);
   assert.deepEqual(problemsOf(null), ["Something went wrong."]);
 });
+
+test("describeStep shows who an email notification goes to", async () => {
+  const { describeStep } = await import("./builder.js");
+  assert.equal(describeStep({ type: "notify", message: "Done" }), "Done");
+  assert.equal(describeStep({ type: "notify", channel: "email", to: "requester", message: "Done" }), "Email requester: Done");
+});

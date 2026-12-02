@@ -66,7 +66,24 @@ function StepCard({ step, index, count, onPatch, onMove, onRemove, disabled }) {
         </div>
       )}
       {!disabled && step.type === "notify" && (
-        <div className="mt-3"><Field label="Message" hint="Use {item}, {amount}, {quantity}… to include request details."><input className={inputCls} value={step.message || ""} onChange={(e) => onPatch({ message: e.target.value })} /></Field></div>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <Field label="Send by">
+            <select className={sel} value={step.channel || "log"} onChange={(e) => onPatch(e.target.value === "email" ? { channel: "email", to: step.to || "requester" } : { channel: "log", to: undefined, subject: undefined })}>
+              <option value="log">Audit trail only</option><option value="email">Email (real when SMTP is configured)</option>
+            </select>
+          </Field>
+          {step.channel === "email" && (
+            <Field label="To" hint="“requester” or an address">
+              <input className={inputCls} value={step.to || ""} onChange={(e) => onPatch({ to: e.target.value })} />
+            </Field>
+          )}
+          {step.channel === "email" && (
+            <Field label="Subject"><input className={inputCls} value={step.subject || ""} onChange={(e) => onPatch({ subject: e.target.value })} /></Field>
+          )}
+          <div className="sm:col-span-2">
+            <Field label="Message" hint="Use {item}, {amount}, {quantity}… to include request details."><input className={inputCls} value={step.message || ""} onChange={(e) => onPatch({ message: e.target.value })} /></Field>
+          </div>
+        </div>
       )}
     </li>
   );
