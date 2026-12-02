@@ -1,6 +1,9 @@
 export const inr = (n) => (n === null || n === undefined ? "—" : `₹${Math.round(n).toLocaleString("en-IN")}`);
 
-const toDate = (v) => (v ? new Date(v) : null);
+// The API stores UTC. SQLite hands back timestamps without an offset, which browsers would read as local time
+// (hours off), so a date-time string with no zone is treated as UTC.
+const NO_ZONE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+const toDate = (v) => (v ? new Date(typeof v === "string" && NO_ZONE.test(v) ? `${v.replace(" ", "T")}Z` : v) : null);
 
 export function fmtTime(v) {
   const d = toDate(v);
