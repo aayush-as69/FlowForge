@@ -37,3 +37,10 @@ test("titleCase turns identifiers into labels", () => {
   assert.equal(titleCase(""), "");
   assert.equal(titleCase(undefined), "");
 });
+
+test("relTime reads a timestamp with no zone as UTC, not local time", () => {
+  const naive = new Date(Date.now() - 2 * 60 * 1000).toISOString().slice(0, 19); // 2 minutes ago, no 'Z'
+  assert.equal(relTime(naive), "2m ago");
+  assert.equal(relTime(`${naive}Z`), "2m ago");
+  assert.equal(relTime(naive.replace("T", " ")), "2m ago");
+});
