@@ -42,7 +42,7 @@ export default function Landing() {
       <section className="border-b border-slate-200 bg-gradient-to-b from-slate-50 to-white">
         <div className="mx-auto max-w-6xl px-5 pb-14 pt-16 md:pt-24">
           <div className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-600">FlowForge</div>
-          <h1 className="mt-3 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight md:text-6xl">Automate the function. <span className="text-slate-400">Not just the task.</span></h1>
+          <h1 className="mt-3 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight md:text-6xl">Automate the function.<br /><span className="text-slate-400">Not just the task.</span></h1>
           <p className="mt-5 max-w-2xl text-lg leading-relaxed text-slate-600">AI-native automation that takes business functions from the first input to the finished outcome, while humans handle only the decisions that require judgment.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/login" className="rounded-md bg-accent-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-accent-700">Run the procurement demo →</Link>
