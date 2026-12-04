@@ -118,3 +118,52 @@ def test_adapter_registered_and_tool_scope_granted():
 
     assert adapters.ADAPTER_CLASSES["market_intel"] is MarketIntelAdapter
     assert {TOOLS["market.research_price"].scope, TOOLS["market.vendor_signals"].scope} == {"market:read"} <= AGENT_SCOPES
+
+
+# ---------------------------------------------------------------- the market_check step inside the real workflow
+from app.models import AuditEvent  # noqa: E402
+from app.workflows import engine as wf_engine  # noqa: E402
+from tests.helpers import ROUTINE, run_request  # noqa: E402
+
+
+def _step(db, wf, key):
+    return next(s for s in wf_engine.steps_of(db, wf) if s.key == key)
+
+
+def _audit_actions(db, wf):
+    return {a.action for a in db.query(AuditEvent).filter(AuditEvent.workflow_id == wf.id)}
+
+
+def test_workflow_runs_market_step_in_simulated_mode_without_changing_outcome(db, users, monkeypatch):
+    monkeypatch.setattr(settings, "olostep_api_key", "")
+    wf = run_request(db, users, ROUTINE)
+    step = _step(db, wf, "market_check")
+    assert step.status == "completed" and step.output["engine"] == "simulated" and step.output["flag"] is False
+    assert wf.status == "completed"  # a routine order stays fully autonomous
+    assert "market.benchmarked" in _audit_actions(db, wf)
+
+
+def test_live_evidence_of_overpricing_escalates_to_human_review(db, users, live):
+    live.setattr(olostep, "OlostepClient",
+                 lambda: FakeClient({"low_price_inr": 100, "typical_price_inr": 150, "high_price_inr": 200}))
+    wf = run_request(db, users, ROUTINE)
+    step = _step(db, wf, "market_check")
+    assert step.output["assessment"]["verdict"] == "above_market" and step.output["flag"] is True
+    assert wf.status == "waiting_human"
+    decision = _step(db, wf, "decision").output
+    assert decision["level"] == 2
+    assert any(t["rule"] == "market_evidence" and t["matched"] for t in decision["trace"])
+
+
+def test_unavailable_research_is_skipped_and_workflow_completes(db, users, live):
+    from app.integrations.errors import IntegrationUnavailable
+
+    class Down:
+        def answer(self, *a, **k):
+            raise IntegrationUnavailable("Olostep rejected the API key or the account is out of credits")
+
+    live.setattr(olostep, "OlostepClient", Down)
+    wf = run_request(db, users, ROUTINE)
+    step = _step(db, wf, "market_check")
+    assert step.status == "skipped" and wf.status == "completed"
+    assert wf.context["market"]["status"] == "unavailable"
