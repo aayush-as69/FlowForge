@@ -6,7 +6,7 @@ const FUNCTIONS = ["Procurement", "Expense Approval", "IT Access", "Invoice Proc
 function Brand({ dark }) {
   return (
     <Link href="/" className="flex items-center gap-2">
-      <span className="grid size-8 place-items-center rounded-md bg-accent-600 font-bold text-white">F</span>
+      <span className="grid size-8 place-items-center rounded-md bg-gradient-to-br from-accent-500 to-forge-500 font-bold text-white">F</span>
       <span className={`text-lg font-semibold ${dark ? "text-white" : "text-slate-900"}`}>FlowForge</span>
     </Link>
   );
@@ -19,10 +19,12 @@ export default function AuthShell({ children }) {
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(440px,36%)]">
       <aside className="relative hidden overflow-hidden bg-ink-950 p-10 text-white lg:flex">
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-30" style={{ backgroundImage: "linear-gradient(rgba(148,163,184,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.1) 1px, transparent 1px)", backgroundSize: "44px 44px", maskImage: "radial-gradient(ellipse at 30% 40%, #000 20%, transparent 75%)", WebkitMaskImage: "radial-gradient(ellipse at 30% 40%, #000 20%, transparent 75%)" }} />
+        <div aria-hidden className="ff-glow pointer-events-none absolute -left-24 top-1/4 size-[420px] rounded-full bg-accent-500/30 blur-3xl" />
+        <div aria-hidden className="ff-glow pointer-events-none absolute -bottom-32 right-0 size-[360px] rounded-full bg-forge-500/20 blur-3xl" style={{ animationDelay: "-4s" }} />
         <div className="relative mx-auto flex w-full max-w-xl flex-col justify-between gap-10">
         <div><Brand dark /></div>
         <div>
-          <p className="text-xl font-semibold leading-snug tracking-tight text-white xl:text-2xl">Automate the function.<br /><span className="text-slate-400">Not just the task.</span></p>
+          <p className="text-3xl font-semibold leading-[1.1] tracking-tight text-white xl:text-4xl">Automate the function.<br /><span className="bg-gradient-to-r from-accent-100 via-slate-300 to-forge-500 bg-clip-text text-transparent">Not just the task.</span></p>
           <p className="mt-3 text-sm leading-relaxed text-slate-400">One engine runs a business function from the first input to a verified outcome. People step in only where judgment is needed, and every decision is kept in a tamper-evident audit trail.</p>
           <WorkflowPreview className="mt-7" />
           <p className="mt-5 text-xs text-slate-500">{FUNCTIONS.join(" · ")}</p>
