@@ -33,3 +33,9 @@ body { background: #f4f6fa; color: #0f172a; font-feature-settings: "cv11", "ss01
 .ff-flowing { background-image: repeating-linear-gradient(to bottom, #3c63e8 0 8px, transparent 8px 16px); animation: ff-flow .6s linear infinite; }
 .ff-skeleton { background: linear-gradient(90deg, #e8ecf3 25%, #f3f5f9 50%, #e8ecf3 75%); background-size: 200% 100%; animation: ff-shimmer 1.4s infinite; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+
+/* Login hero: a step lights up in turn, as if a request were moving through the pipeline. */
+@keyframes ff-step { 0%, 12% { background: rgba(60, 99, 232, .9); color: #fff; box-shadow: 0 0 18px rgba(60, 99, 232, .55); } 24%, 100% { background: rgba(255, 255, 255, .08); color: #e2e8f0; box-shadow: none; } }
+.ff-step { animation: ff-step 6.4s ease-in-out infinite; }
+@keyframes ff-glow { 0%, 100% { opacity: .55; transform: translate3d(0, 0, 0); } 50% { opacity: .9; transform: translate3d(0, -12px, 0); } }
+.ff-glow { animation: ff-glow 9s ease-in-out infinite; }
