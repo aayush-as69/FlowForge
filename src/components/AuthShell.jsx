@@ -16,17 +16,19 @@ function Brand({ dark }) {
 // a compact brand header on phones, and the form always in the same place.
 export default function AuthShell({ children }) {
   return (
-    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_480px]">
-      <aside className="relative hidden flex-col justify-between overflow-hidden bg-ink-950 p-10 text-white lg:flex">
+    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(440px,36%)]">
+      <aside className="relative hidden overflow-hidden bg-ink-950 p-10 text-white lg:flex">
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-30" style={{ backgroundImage: "linear-gradient(rgba(148,163,184,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.1) 1px, transparent 1px)", backgroundSize: "44px 44px", maskImage: "radial-gradient(ellipse at 30% 40%, #000 20%, transparent 75%)", WebkitMaskImage: "radial-gradient(ellipse at 30% 40%, #000 20%, transparent 75%)" }} />
-        <div className="relative"><Brand dark /></div>
-        <div className="relative">
+        <div className="relative mx-auto flex w-full max-w-xl flex-col justify-between gap-10">
+        <div><Brand dark /></div>
+        <div>
           <p className="text-xl font-semibold leading-snug tracking-tight text-white xl:text-2xl">Automate the function.<br /><span className="text-slate-400">Not just the task.</span></p>
-          <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-400">One engine runs a business function from the first input to a verified outcome. People step in only where judgment is needed, and every decision is kept in a tamper-evident audit trail.</p>
-          <WorkflowPreview className="mt-7 max-w-md" />
-          <p className="mt-5 max-w-md text-xs text-slate-500">{FUNCTIONS.join(" · ")}</p>
+          <p className="mt-3 text-sm leading-relaxed text-slate-400">One engine runs a business function from the first input to a verified outcome. People step in only where judgment is needed, and every decision is kept in a tamper-evident audit trail.</p>
+          <WorkflowPreview className="mt-7" />
+          <p className="mt-5 text-xs text-slate-500">{FUNCTIONS.join(" · ")}</p>
         </div>
-        <p className="relative text-xs text-slate-500">AI handles execution. Humans handle judgment.</p>
+        <p className="text-xs text-slate-500">AI handles execution. Humans handle judgment.</p>
+        </div>
       </aside>
       <main className="flex flex-col px-5 py-6 sm:px-8">
         <div className="lg:hidden"><Brand /></div>
