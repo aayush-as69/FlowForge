@@ -79,7 +79,6 @@ export default function Procurement() {
   const [text, setText] = useState(EXAMPLE);
   const [email, setEmail] = useState({ from: "Ananya Rao <ananya.rao@meridian.example>", subject: "Laptop for new joiner", body: "Hi team,\n\nPlease arrange a laptop (16GB RAM) for a new employee joining next Monday.\nBudget is ₹1,00,000.\n\nThanks" });
   const [form, setForm] = useState({ item: "Laptop", purpose: "New employee", quantity: 1, required_date_text: "next Monday", budget: 100000, requirements: "" });
-  const [faults, setFaults] = useState([]);
   const [req, setReq] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -94,7 +93,6 @@ export default function Procurement() {
     if (tab === "text" || tab === "api") body = { source: tab, text };
     else if (tab === "email") body = { source: "email", text: `Subject: ${email.subject}\nFrom: ${email.from}\n\n${email.body}` };
     else body = { source: "web_form", fields: { ...form, quantity: form.quantity ? Number(form.quantity) : null, budget: form.budget !== "" ? Number(form.budget) : null, requirements: form.requirements || null, required_date_text: form.required_date_text || null } };
-    body.demo_faults = demo ? faults : [];
     try { setReq(await api("/requests", { method: "POST", body })); }
     catch (e) { setError(e.errors?.length ? e.errors.map((x) => `${x.field}: ${x.message}`).join("; ") : e.message); }
     finally { setBusy(false); }
@@ -106,7 +104,6 @@ export default function Procurement() {
     catch (e) { setError(e.message); setDemoBusy(null); }
   }
 
-  const toggle = (f) => setFaults((x) => (x.includes(f) ? x.filter((y) => y !== f) : [...x, f]));
   const curl = `curl -X POST $FLOWFORGE_URL/api/requests \\\n  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \\\n  -d '${JSON.stringify({ source: "api", text }).replace(/'/g, "'\\''")}'`;
 
   return (
@@ -142,12 +139,6 @@ export default function Procurement() {
                       <p className="text-xs text-slate-500">Interactive API docs: <a className="text-accent-600 underline" href="/api/docs" target="_blank">/api/docs</a></p>
                     </div>
                   )}
-                  {demo && <details className="text-xs"><summary className="cursor-pointer font-medium text-slate-600">Demo simulation options</summary>
-                    <div className="mt-2 space-y-1.5 rounded-md bg-slate-50 p-3">
-                      {[["erp_timeout", "ERP times out on first PO posting (tests automatic retry)"], ["vendor_unavailable", "Selected vendor reports an outage (tests alternative search)"], ["invoice_mismatch", "Invoice mismatch at verification (tests failure + operator retry)"]].map(([k, l]) => (
-                        <label key={k} className="flex items-start gap-2"><input type="checkbox" className="mt-0.5" checked={faults.includes(k)} onChange={() => toggle(k)} /><span><span className="font-mono">{k}</span> — {l}</span></label>
-                      ))}
-                    </div></details>}
                   <Button variant="primary" loading={busy} onClick={understand}>Understand request →</Button>
                 </div>
               </>

@@ -245,3 +245,10 @@ def test_throttle_limits_password_spraying_from_one_address(db):
     # other addresses are unaffected, and successful logins never count against the address limit
     other = TestClient(app, raise_server_exceptions=False, client=("203.0.113.9", 4000))
     assert [login(other, "manager@flowforge.demo", settings.demo_password) for _ in range(50)] == [200] * 50
+
+
+def test_request_creation_rejects_unknown_fields_so_clients_cannot_inject_faults(db, users):
+    c = client_for("requester")
+    r = c.post("/api/requests", json={"source": "text", "text": LAPTOP_REQUEST, "demo_faults": ["erp_timeout"]})
+    assert r.status_code == 422
+    assert c.post("/api/requests", json={"source": "text", "text": LAPTOP_REQUEST}).status_code == 201
