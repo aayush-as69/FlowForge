@@ -69,7 +69,8 @@ class DecisionResult:
 
 
 def decide(facts: dict[str, Any], report: PolicyReport, cfg: DecisionConfig) -> DecisionResult:
-    """facts: amount, budget, vendor_approved, price_delta_pct, anomaly_accepted, grant{role,max_amount,vendor_id,by}, vendor_id"""
+    """facts: amount, budget, vendor_approved, price_delta_pct, anomaly_accepted, grant{role,max_amount,vendor_id,by}, vendor_id,
+    optional market_flag / market_reason (from the market_check step; the rule is only evaluated when supplied)"""
     trace: list[dict[str, Any]] = []
     reasons: list[str] = []
     amount = facts.get("amount") or 0
@@ -107,6 +108,10 @@ def decide(facts: dict[str, Any], report: PolicyReport, cfg: DecisionConfig) -> 
     check("price_anomaly", anomaly,
           f"Unit price is {delta}% above historical average (threshold {cfg.anomaly_pct:g}%)" if anomaly
           else "No unaccepted price anomaly", 2)
+    if "market_flag" in facts:  # live web research disagrees with the vendor's price or reputation
+        flagged = bool(facts["market_flag"])
+        check("market_evidence", flagged, "Live market research flagged the vendor's price or reputation: " + str(facts.get("market_reason") or "")
+              if flagged else "Live market research found no price or reputation concern", 2)
     approvals = report.approvals_required
     check("policy_approval_required", bool(approvals),
           "Policy requires approval: " + "; ".join(f"{r.approval_role} ({r.name})" for r in approvals) if approvals

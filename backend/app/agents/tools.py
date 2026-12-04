@@ -93,6 +93,16 @@ def _email(sctx, adapter, to, subject, body, idempotency_key=None):
     return adapter.send(to, subject, body, idempotency_key=idempotency_key)
 
 
+@tool("market.research_price", "Research the live market price of an item on the web (Olostep)", "market:read", "market_intel")
+def _market_price(sctx, adapter, item, category, idempotency_key=None):
+    return adapter.research_price(sctx.workflow.org_id, item, category, idempotency_key=idempotency_key)
+
+
+@tool("market.vendor_signals", "Research a vendor's public reputation and risk signals on the web (Olostep)", "market:read", "market_intel")
+def _market_vendor(sctx, adapter, vendor_name, idempotency_key=None):
+    return adapter.vendor_signals(vendor_name, idempotency_key=idempotency_key)
+
+
 @tool("accounting.release_payment", "Release a payment (destructive)", "payments:release", "accounting", destructive=True)
 def _pay(sctx, adapter, po_number, idempotency_key=None):
     return adapter.release_payment(po_number, idempotency_key=idempotency_key)

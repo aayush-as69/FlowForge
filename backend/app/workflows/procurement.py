@@ -10,18 +10,19 @@ from sqlalchemy.orm import Session
 
 from app.agents import explain
 from app.agents.planner import build_plan
+from app.core.config import settings
 from app.core.db import utcnow
 from app.decisions.engine import DecisionConfig, decide
 from app.exceptions.engine import ExceptionSpec, ResolverResult, register as register_exception
 from app.models import Decision, Policy, PurchaseOrder, WorkflowException
-from app.services import policy_engine, vendor_scoring
+from app.services import market_benchmark, policy_engine, vendor_scoring
 from app.services.policy_engine import inr
 from app.workflows import registry
 from app.workflows.types import ApprovalSpec, FlowException, StepContext, StepDef, StepResult, WorkflowDefinition
 
 AGENT_SCOPES = frozenset({
     "documents:write", "crm:read", "hr:read", "vendors:read", "vendors:write",
-    "accounting:read", "accounting:write", "erp:write", "email:send",
+    "accounting:read", "accounting:write", "erp:write", "email:send", "market:read",
 })  # deliberately excludes payments:release
 
 NON_RULE_CATEGORIES = {"decision", "exception"}
@@ -168,6 +169,38 @@ def vendor_evaluation(sctx: StepContext) -> StepResult:
         decision=f"Recommended {selected['name']} at {inr(selected['total'])}", reason=recommendation)
 
 
+def market_check(sctx: StepContext) -> StepResult:
+    """Market Intelligence Agent: research the live market price and the vendor's public reputation (Olostep), then let
+    deterministic code judge the evidence. Best effort: if research is unavailable the workflow carries on without it."""
+    r, sel = sctx.request, sctx.ctx["selected"]
+    try:
+        price = sctx.tool("market.research_price", item=r.item or r.category, category=r.category)
+        signals = sctx.tool("market.vendor_signals", vendor_name=sel["name"])
+    except FlowException as fe:
+        if fe.code not in ("INTEGRATION_TIMEOUT", "INTEGRATION_UNAVAILABLE"):
+            raise
+        sctx.set(market={"status": "unavailable", "reason": fe.message, "flag": False})
+        return StepResult(status="skipped", output={"status": "unavailable", "reason": fe.message}, decision="Market research unavailable",
+                          reason=f"Continuing without external evidence: {fe.message}")
+    assessment = market_benchmark.assess(sel["unit_price"], price, signals, settings.market_tolerance_pct)
+    market = {"status": "researched", "engine": price.get("delivery"), "price": price, "signals": signals, "assessment": assessment,
+              "vendor_unit_price": sel["unit_price"], "flag": assessment["flag"], "reason": "; ".join(assessment["reasons"])}
+    sctx.set(market=market)
+    sctx.audit("market.benchmarked", actor_type="ai", actor="Market Intelligence Agent",
+               input={"item": r.item or r.category, "vendor": sel["name"], "unit_price": sel["unit_price"]},
+               output={"verdict": assessment["verdict"], "delta_pct": assessment["delta_pct"], "market_typical": price.get("typical"),
+                       "sentiment": signals.get("sentiment"), "sources": (price.get("sources") or []) + (signals.get("sources") or [])},
+               reason=market["reason"], status="flagged" if assessment["flag"] else "benchmarked")
+    label = {"in_line": "Price in line with market", "above_market": "Price above market", "below_market": "Price below market",
+             "unverified": "Market price unverified"}[assessment["verdict"]]
+    return StepResult(output=market, decision=label, reason=market["reason"])
+
+
+def _market_facts(ctx: dict) -> dict:
+    m = ctx.get("market")
+    return {"market_flag": bool(m.get("flag")), "market_reason": m.get("reason")} if m and m.get("status") == "researched" else {}
+
+
 def decision_step(sctx: StepContext) -> StepResult:
     r, ctx, ov = sctx.request, sctx.ctx, sctx.overrides
     sel = ctx["selected"]
@@ -183,7 +216,7 @@ def decision_step(sctx: StepContext) -> StepResult:
     cfg = DecisionConfig.from_policies(policies)
     result = decide({"amount": sel["total"], "budget": r.budget, "vendor_approved": sel["approved"],
                      "price_delta_pct": sel["price_delta_pct"], "anomaly_accepted": bool(ov.get("accept_price_anomaly")),
-                     "grant": ctx.get("grant")}, report, cfg)
+                     "grant": ctx.get("grant"), **_market_facts(ctx)}, report, cfg)
     label = f"Level {result.level} — {result.outcome.replace('_', ' ')}"
     sctx.db.add(Decision(workflow_id=sctx.workflow.id, step_id=sctx.step.id, kind="autonomy", level=result.level,
                          outcome=result.outcome, reason="; ".join(result.reasons), rule_trace=result.trace,
@@ -216,7 +249,7 @@ def approval_step(sctx: StepContext) -> StepResult:
               "Low — price within budget and vendor approved; approval is required by policy thresholds."),
         risk_level="high" if level == 3 else "low",
         supporting_data={"selected": sel, "offers": ctx.get("offers", []), "policy": report, "budget": r.budget,
-                         "decision_trace": d["trace"], "vendor_options": [o for o in ctx.get("offers", []) if o["eligible"] and o["approved"]]},
+                         "decision_trace": d["trace"], "market": ctx.get("market"), "vendor_options": [o for o in ctx.get("offers", []) if o["eligible"] and o["approved"]]},
         assigned_role=d["required_role"] or "approver", level=level)
     return StepResult(status="wait_human", approval=spec, output={"requested_role": spec.assigned_role, "level": level},
                       decision=f"Waiting for {spec.assigned_role}", reason=spec.reason)
@@ -475,6 +508,9 @@ DEFINITION = registry.register(WorkflowDefinition(
                 action="Evaluate configured business policies", allowed_tools=("hr.verify_new_hire",)),
         StepDef("vendor_evaluation", "Vendor Evaluation", vendor_evaluation, kind="decision", input_fn=_vendor_input,
                 action="Compare approved vendors and recommend one", allowed_tools=("vendors.search",)),
+        StepDef("market_check", "Market Check", market_check, kind="decision",
+                action="Research live market price and vendor reputation on the web",
+                allowed_tools=("market.research_price", "market.vendor_signals")),
         StepDef("decision", "Decision", decision_step, kind="decision",
                 action="Apply decision rules: auto-execute, review or human decision"),
         StepDef("approval", "Approval", approval_step, kind="approval", action="Human approval when decision rules require it"),
