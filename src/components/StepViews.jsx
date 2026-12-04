@@ -77,9 +77,10 @@ function MarketView({ out }) {
         <Badge>{price.delivery === "olostep" ? "Live web research · Olostep" : "Simulated"}</Badge>
         {signals.sentiment && <Badge tone={signals.sentiment === "negative" ? "amber" : undefined}>vendor signals: {signals.sentiment}</Badge>}
       </div>
-      {price.typical != null && <p className="text-sm text-slate-700">Market {inr(price.low)} – {inr(price.high)}, typical {inr(price.typical)} · vendor {inr(out.vendor_unit_price)}</p>}
+      {price.typical != null && <p className="text-sm text-slate-700">Market typical {inr(price.typical)}{price.low != null && price.high != null && ` (range ${inr(price.low)} – ${inr(price.high)})`} · vendor {inr(out.vendor_unit_price)}</p>}
       <ul className="list-disc pl-5 text-xs text-slate-600">{assessment.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
       {signals.summary && <p className="text-xs text-slate-600">{signals.summary}</p>}
+      {(price.evidence || []).length > 0 && <p className="text-xs text-slate-500">Price confirmed on {price.evidence.filter((e) => e.found.includes("typical")).length} of {price.evidence.length} cited pages checked.</p>}
       {sources.length > 0 && <ul className="text-xs">{sources.map((u) => <li key={u}><a href={u} target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline break-all">{u}</a></li>)}</ul>}
     </div>
   );

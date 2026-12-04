@@ -37,8 +37,12 @@ AI-native automation that takes a whole business function from first input to fi
 
 ### 🌐 Market Intelligence agent (Olostep)
 - **Live web research** – after vendors are compared, a `market_check` step uses [Olostep](https://olostep.com)'s Answers API to research the current market price of the requested item and the selected vendor's public reputation
-- **AI gathers evidence, code decides** – prices are only used if cited sources back them; a deterministic benchmark (`MARKET_TOLERANCE_PCT`) compares them with the vendor's quote, and a flagged result raises the request to Level 2 review with the sources shown to the approver
+- **AI gathers evidence, code decides** – a price is only used if the cited page itself is opened and contains it (figures not found on any checked page are discarded, and ambiguous amounts are rejected); a deterministic benchmark (`MARKET_TOLERANCE_PCT`) compares them with the vendor's quote, and a flagged result raises the request to Level 2 review with the sources shown to the approver
 - **Safe by design** – read-only tools behind the existing allow-list (`market:read`), every call audited and idempotent, and if research is unavailable the workflow carries on. Without `OLOSTEP_API_KEY` the adapter is simulated from vendor catalogues and can never change an outcome
+
+> **Delivery guarantees.** Email goes out over SMTP, which has no idempotency keys: delivery is *at-least-once*. FlowForge reuses a deterministic Message-ID and persists tool state, but a crash after the server accepts a message and before the run is marked complete can send it twice. Use a provider with idempotency keys for strict exactly-once.
+>
+> **Sessions.** A password reset bumps the user's `session_version`, so every session issued earlier is rejected immediately. Request bodies are capped at 256 KB by counting streamed bytes, and stale login-throttle rows are purged with the other retention sweeps.
 
 ### 🧯 Exceptions & humans in the loop
 - **Exception engine** – detect → classify → retry → auto-resolve → escalate to a human → record → resume
