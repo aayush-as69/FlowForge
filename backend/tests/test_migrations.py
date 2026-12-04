@@ -35,7 +35,7 @@ def test_upgrade_creates_the_schema_and_round_trips():
         conn = psycopg2.connect(url.replace("+psycopg2", ""))
         cur = conn.cursor()
         cur.execute("select version_num from flowforge.alembic_version")
-        assert cur.fetchone()[0].startswith("0003")
+        assert cur.fetchone()[0].startswith("0004")
         cur.execute("select count(*) from information_schema.tables where table_schema='flowforge' and table_name in "
                     "('users','workflows','workflow_definitions','audit_events')")
         assert cur.fetchone()[0] == 4

@@ -54,8 +54,8 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def create_token(user_id: int, role: str) -> str:
-    exp = utcnow() + timedelta(hours=settings.session_hours)
+def create_token(user_id: int, role: str, hours: float | None = None) -> str:
+    exp = utcnow() + timedelta(hours=settings.session_hours if hours is None else hours)
     return jwt.encode({"sub": str(user_id), "role": role, "exp": exp, "jti": uuid.uuid4().hex}, settings.secret_key, algorithm="HS256")
 
 
@@ -179,14 +179,14 @@ _RATE_WINDOW = 60.0
 _WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
-def rate_limit_check(sub, method: str) -> int:
+def rate_limit_check(sub, method: str, limit_override: int | None = None) -> int:
     """Per-user sliding-window limit for authenticated traffic. Returns 0 if allowed, else seconds to wait.
 
     Counters live in this process only (like any in-memory limiter, each worker counts separately), which is enough to
     stop one account from hammering the API. Reads and writes are counted in separate buckets.
     """
     is_write = method.upper() in _WRITE_METHODS
-    limit = settings.rate_limit_writes_per_min if is_write else settings.rate_limit_per_min
+    limit = limit_override if limit_override is not None else (settings.rate_limit_writes_per_min if is_write else settings.rate_limit_per_min)
     if limit <= 0 or sub is None:
         return 0
     now = time.monotonic()
