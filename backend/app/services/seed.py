@@ -300,3 +300,19 @@ def _seed_inflight(db: Session, users: dict[str, User]) -> None:
     for w, mins in ((wf, 38), (wf2, 22), (failed, 55)):
         _shift(db, w, timedelta(minutes=mins))
     db.commit()
+
+
+def ensure_public_demo_user(db: Session) -> None:
+    """The account behind the one-click demo login: a manager whose password nobody knows (a random hash), so it can only be
+    reached through that endpoint, and only while DEMO_PUBLIC_LOGIN=1."""
+    import secrets
+
+    from app.core.config import settings
+    from app.core.security import hash_password
+
+    org = db.query(Organization).first()
+    if org is None or db.query(User).filter(User.email == settings.demo_public_email).first():
+        return
+    db.add(User(org_id=org.id, email=settings.demo_public_email, name="Demo visitor", role="manager", department="Demo",
+                password_hash=hash_password(secrets.token_urlsafe(32))))
+    db.commit()

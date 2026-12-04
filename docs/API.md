@@ -6,7 +6,7 @@ Validation errors return HTTP 422 with an `errors` array.
 
 | Area | Method & path | Permission | Notes |
 |---|---|---|---|
-| auth | `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | public / session | bcrypt, persistent login throttling, audited |
+| auth | `POST /auth/login` (`remember`: false gives a browser-session cookie, 8 h max) · `POST /auth/logout` · `GET /auth/me` · `GET /auth/config` · `POST /auth/demo-login` · `POST /auth/forgot` · `POST /auth/reset` | public / session | bcrypt, persistent login throttling, audited. `config` reports `{demo_login, password_reset}`. `demo-login` is 404 unless `DEMO_PUBLIC_LOGIN=1`. `forgot` answers identically for every address and is 404 unless SMTP and `APP_URL` are set; links are single-use, hashed at rest, at most 3 per account per hour. `reset` needs a password of 14+ characters |
 | functions | `GET /functions` · `GET /functions/{key}` (data-defined functions include their published workflow) · `GET /functions/procurement/scenarios` · `POST /functions/procurement/demo` | workflows:read / requests:create | demo runs the workflow engine |
 | requests | `POST /requests` · `GET /requests` · `GET/PATCH /requests/{id}` · `POST /requests/{id}/execute` | requests:create | extraction on create; PATCH = human correction; execute → 202 |
 | workflows | `GET /workflows` · `GET /workflows/{id}` · `GET /workflows/{id}/steps` · `GET /workflows/{id}/audit` | workflows:read | requesters see only their own |

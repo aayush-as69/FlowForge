@@ -131,7 +131,7 @@ test("simulator sends only the edited policy and shows the before/after table", 
 
 import BuilderHome from "../(app)/builder/page.jsx";
 import BuilderEditor from "../(app)/builder/[id]/page.jsx";
-import { navigations, params } from "../../test/next-navigation-stub.mjs";
+import { navigations, params, search } from "../../test/next-navigation-stub.mjs";
 
 const DEF_ROW = { id: 5, key: "expense", version: 2, name: "Expense approval", description: "", status: "published", steps: 4, tests: 3, runnable: true,
   versions: [{ id: 5, version: 2, status: "published" }, { id: 4, version: 1, status: "archived" }] };
@@ -220,7 +220,7 @@ import LoginPage from "../login/page.jsx";
 test("the sign-in page advertises no credentials unless the build opts into demo mode", async () => {
   mockFetch({});
   render(h(LoginPage));
-  await waitFor(() => assert.ok(screen.getByText("Sign in", { selector: "h2" })));
+  await waitFor(() => assert.ok(screen.getByText("Sign in", { selector: "h1" })));
   assert.equal(screen.queryByText(/flowforge-demo/), null);
   assert.equal(screen.queryByText("Admin"), null);
   assert.equal(screen.getByLabelText("Email").value, "");
@@ -270,4 +270,106 @@ test("submitting a procurement request sends only fields the server accepts (no 
     assert.deepEqual(Object.keys(body).sort(), ["source", "text"], `${role} body keys`);
     view.unmount();
   }
+});
+
+import ForgotPage from "../forgot-password/page.jsx";
+import ResetPage from "../reset-password/page.jsx";
+
+test("sign-in offers the optional links only when the server enables them", async () => {
+  mockFetch({ "GET /auth/config": { demo_login: false, password_reset: false } });
+  render(h(LoginPage));
+  await waitFor(() => assert.ok(screen.getByText("Remember me")));
+  assert.equal(screen.queryByText("Try the demo"), null);
+  assert.equal(screen.queryByText("Forgot password?"), null);
+  cleanup();
+  mockFetch({ "GET /auth/config": { demo_login: true, password_reset: true } });
+  render(h(LoginPage));
+  await waitFor(() => assert.ok(screen.getByText("Try the demo")));
+  assert.equal(screen.getByText("Forgot password?").getAttribute("href"), "/forgot-password");
+});
+
+test("the password can be revealed and hidden", async () => {
+  mockFetch({ "GET /auth/config": {} });
+  render(h(LoginPage));
+  const pw = screen.getByLabelText("Password");
+  assert.equal(pw.type, "password");
+  fireEvent.click(screen.getByRole("button", { name: /show password/i }));
+  assert.equal(pw.type, "text");
+  fireEvent.click(screen.getByRole("button", { name: /hide password/i }));
+  assert.equal(pw.type, "password");
+});
+
+test("sign-in shows 'Signing in…' while waiting and sends remember=false when unticked", async () => {
+  const calls = mockFetch({ "GET /auth/config": {}, "POST /auth/login": { user: {} } });
+  navigations.length = 0;
+  render(h(LoginPage));
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "rita@company.io" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret-secret-1" } });
+  fireEvent.click(screen.getByLabelText("Remember me"));
+  fireEvent.click(screen.getByText("Sign in", { selector: "button" }));
+  await waitFor(() => assert.deepEqual(navigations.at(-1), ["replace", "/dashboard"]));
+  assert.deepEqual(calls.find((c) => c.key === "POST /auth/login").body, { email: "rita@company.io", password: "secret-secret-1", remember: false });
+});
+
+test("Try the demo signs in through the demo endpoint and lands on the dashboard", async () => {
+  const calls = mockFetch({ "GET /auth/config": { demo_login: true }, "POST /auth/demo-login": { user: {} } });
+  navigations.length = 0;
+  render(h(LoginPage));
+  await waitFor(() => assert.ok(screen.getByText("Try the demo")));
+  fireEvent.click(screen.getByText("Try the demo"));
+  await waitFor(() => assert.deepEqual(navigations.at(-1), ["replace", "/dashboard"]));
+  assert.ok(calls.some((c) => c.key === "POST /auth/demo-login"));
+});
+
+test("a failed sign-in shows the error and re-enables the form", async () => {
+  mockFetch({ "GET /auth/config": {}, "POST /auth/login": status(401, { detail: "Incorrect email or password." }) });
+  render(h(LoginPage));
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "a@b.io" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "x" } });
+  fireEvent.click(screen.getByText("Sign in", { selector: "button" }));
+  await waitFor(() => assert.ok(screen.getByRole("alert")));
+  assert.equal(screen.getByLabelText("Email").disabled, false);
+});
+
+test("the login page describes the illustrative workflow for people who have not signed in", async () => {
+  mockFetch({ "GET /auth/config": {} });
+  render(h(LoginPage));
+  assert.ok(screen.getAllByText("3 · Human decision").length >= 1);
+  assert.ok(screen.getAllByText("Illustrative workflow").length >= 1);
+});
+
+test("forgot-password shows the same confirmation the server gives", async () => {
+  const calls = mockFetch({ "POST /auth/forgot": { ok: true, message: "If that address has an account, a reset link is on its way." } });
+  render(h(ForgotPage));
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "rita@company.io" } });
+  fireEvent.click(screen.getByText("Send reset link"));
+  await waitFor(() => assert.ok(screen.getByText(/reset link is on its way/)));
+  assert.deepEqual(calls.find((c) => c.key === "POST /auth/forgot").body, { email: "rita@company.io" });
+});
+
+test("reset-password checks length and match locally, then sends the token from the link", async () => {
+  search.token = "t".repeat(43);
+  const calls = mockFetch({ "POST /auth/reset": { ok: true } });
+  render(h(ResetPage));
+  fireEvent.change(screen.getByLabelText("New password"), { target: { value: "short" } });
+  fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "short" } });
+  fireEvent.click(screen.getByText("Change password"));
+  await waitFor(() => assert.ok(screen.getByRole("alert")));
+  assert.equal(calls.length, 0);
+  fireEvent.change(screen.getByLabelText("New password"), { target: { value: "a-long-enough-password" } });
+  fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "different-password-1" } });
+  fireEvent.click(screen.getByText("Change password"));
+  await waitFor(() => assert.ok(screen.getByText(/do not match/)));
+  fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "a-long-enough-password" } });
+  fireEvent.click(screen.getByText("Change password"));
+  await waitFor(() => assert.ok(screen.getByText("Your password has been changed.")));
+  assert.deepEqual(calls.find((c) => c.key === "POST /auth/reset").body, { token: "t".repeat(43), password: "a-long-enough-password" });
+  delete search.token;
+});
+
+test("reset-password without a token explains and links to a new request", async () => {
+  mockFetch({});
+  render(h(ResetPage));
+  assert.ok(screen.getByText(/link is incomplete/));
+  assert.equal(screen.getByText("Request a new link").getAttribute("href"), "/forgot-password");
 });

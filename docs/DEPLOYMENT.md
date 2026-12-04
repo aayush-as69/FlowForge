@@ -58,3 +58,9 @@ Run `python scripts/make_release.py` to build a source zip. It refuses to run wi
 Backend: `cd backend && python -m pytest tests -q` (SQLite) or with `TEST_DATABASE_URL=postgresql://...` (Postgres, also run in CI). Install `backend/requirements-dev.txt` for the test dependencies. Frontend: `npm test` (unit and component tests on Node's built-in runner with jsdom and Testing Library).
 
 The demo endpoint only ever creates data in the caller's own organisation. Dashboard figures are computed in SQL, and workflow pages stop polling once a workflow has finished.
+
+## Login options: public demo and password reset
+
+**One-click demo (`DEMO_PUBLIC_LOGIN=1`).** Adds a *Try the demo* button. Anyone who can open the URL is signed in as a manager (`DEMO_PUBLIC_EMAIL`) for `DEMO_SESSION_HOURS` (default 1). That account has no password, but it can approve requests and edit data in the organisation. Switch it on for judging and **remove the variable afterwards**. Do not enable it on an instance holding real data.
+
+**Password reset.** Offered only when `SMTP_HOST` and `APP_URL` (on Render, `RENDER_EXTERNAL_URL` is used automatically) are both set; otherwise the *Forgot password?* link is hidden and the endpoints return 404. Links are built from `APP_URL`, never from request headers, expire after `PASSWORD_RESET_MINUTES` and work once. The `password_reset_tokens` table comes from migration `0004`; run `alembic upgrade head` as usual on deploy.

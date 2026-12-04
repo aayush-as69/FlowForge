@@ -121,6 +121,10 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 | `TRUSTED_PROXY_HOPS` | – | Number of trusted load balancers appending to `X-Forwarded-For` (Render: `1`). Default `0` ignores the header; used only for the per-IP login throttle |
 | `RATE_LIMIT_PER_MIN` / `RATE_LIMIT_WRITES_PER_MIN` | `600` / `120` | Per-user request budget per minute for signed-in API traffic (reads / writes). Over budget returns `429` with `Retry-After`. `0` disables. Counted per process, so with N workers the effective limit is up to N times higher |
 | `SMTP_HOST` / `SMTP_PORT` | – / `587` | Set `SMTP_HOST` to send real email instead of the simulated adapter. Leave empty to stay simulated |
+| `APP_URL` | `RENDER_EXTERNAL_URL` | Public base URL used in password-reset links. Reset by email is offered only when this **and** `SMTP_HOST` are set |
+| `PASSWORD_RESET_MINUTES` | `30` | How long a reset link stays valid (single use) |
+| `DEMO_PUBLIC_LOGIN` | off | `1` adds a **Try the demo** button that signs anyone with the URL in as a manager (account `DEMO_PUBLIC_EMAIL`, default `demo@flowforge.demo`, no password). For judging only: turn it off afterwards |
+| `DEMO_SESSION_HOURS` | `1` | Lifetime of a demo session |
 | `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | – | SMTP login and the From address |
 | `SMTP_STARTTLS` / `SMTP_TIMEOUT` | `1` / `10` | Use STARTTLS; connection timeout in seconds |
 | `SMTP_REDIRECT_TO` | – | Sandbox: deliver every message to this one inbox, with the real recipient in the subject. Without it, mail to reserved demo domains (`*.example`) is skipped, not faked |

@@ -1,15 +1,19 @@
-from datetime import datetime, timezone
+import hashlib
+import secrets
+from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.api.serializers import ser_user
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.security import (ALL_PERMISSIONS, COOKIE_NAME, PERMISSIONS, check_ip_throttle, client_ip, clear_throttle, create_token,
-                               decode_token, get_current_user, has_permission, hash_password, normalise_email, record_ip_failure, throttle_login, verify_password, extract_token)
-from app.models import RevokedToken, User
-from app.schemas.api import LoginIn
+                               decode_token, get_current_user, has_permission, hash_password, normalise_email, rate_limit_check, record_ip_failure, throttle_login, verify_password, extract_token)
+from app.core.db import utcnow
+from app.integrations.adapters import EmailAdapter, IntegrationError, email_is_live
+from app.models import PasswordResetToken, RevokedToken, User
+from app.schemas.api import ForgotIn, LoginIn, ResetIn
 from app.services import audit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -21,6 +25,28 @@ def _permissions(role: str) -> list[str]:
     if "*" in perms:
         perms = ALL_PERMISSIONS
     return sorted(p for p in perms if has_permission(role, p))
+
+
+SHORT_SESSION_HOURS = 8  # lifetime of a login that was not "remembered"
+
+
+def _start_session(response: Response, user: User, remember: bool = True, hours: float | None = None) -> None:
+    """Set the session cookie. Not remembered -> a browser-session cookie (gone when the browser closes) and a shorter token."""
+    lifetime = hours if hours is not None else (settings.session_hours if remember else min(settings.session_hours, SHORT_SESSION_HOURS))
+    persistent = remember and hours is None
+    response.set_cookie(COOKIE_NAME, create_token(user.id, user.role, hours=lifetime), httponly=True, samesite="lax",
+                        secure=settings.cookie_secure, max_age=int(lifetime * 3600) if persistent else None, path="/")
+
+
+def password_reset_available() -> bool:
+    """Reset links need a working mail server and a trusted base URL; without both the feature is off."""
+    return bool(email_is_live() and settings.app_url)
+
+
+@router.get("/config")
+def auth_config():
+    """What the login page may offer. Public: it reveals only which optional features are switched on."""
+    return {"demo_login": settings.demo_public_login, "password_reset": password_reset_available()}
 
 
 @router.post("/login")
@@ -43,8 +69,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         db.commit()
         raise HTTPException(status_code=401, detail="Incorrect email or password.")
     clear_throttle(db, key)
-    response.set_cookie(COOKIE_NAME, create_token(user.id, user.role), httponly=True, samesite="lax",
-                        secure=settings.cookie_secure, max_age=settings.session_hours * 3600, path="/")
+    _start_session(response, user, remember=body.remember)
     audit.record(db, org_id=user.org_id, workflow_id=None, actor_type="user", actor=user.name, action="auth.login", status="ok")
     db.commit()
     return {"user": ser_user(user), "permissions": _permissions(user.role)}
@@ -66,3 +91,83 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 @router.get("/me")
 def me(user: User = Depends(get_current_user)):
     return {"user": ser_user(user), "permissions": _permissions(user.role)}
+
+
+@router.post("/demo-login")
+def demo_login(request: Request, response: Response, db: Session = Depends(get_db)):
+    """One-click sign-in for judges, as a dedicated manager account with no known password. Off unless DEMO_PUBLIC_LOGIN=1."""
+    if not settings.demo_public_login:
+        raise HTTPException(status_code=404, detail="Not found.")
+    ip = client_ip(request)
+    if rate_limit_check(f"demo:{ip}", "POST", limit_override=20):  # its own budget: never eats into real sign-ins behind a shared address
+        raise HTTPException(status_code=429, detail="Too many demo sign-ins. Try again in a minute.")
+    user = db.query(User).filter(User.email == settings.demo_public_email, User.is_active.is_(True)).first()
+    if user is None:
+        raise HTTPException(status_code=503, detail="The demo account is not available.")
+    _start_session(response, user, remember=False, hours=settings.demo_session_hours)
+    audit.record(db, org_id=user.org_id, workflow_id=None, actor_type="user", actor=user.name, action="auth.demo_login", status="ok")
+    db.commit()
+    return {"user": ser_user(user), "permissions": _permissions(user.role)}
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _send_reset_email(email: str, name: str, token: str) -> None:
+    link = f"{settings.app_url}/reset-password?token={token}"
+    body = (f"Hello {name},\n\nSomeone asked to reset the FlowForge password for this address. Use the link below within "
+            f"{settings.password_reset_minutes} minutes to choose a new one:\n\n{link}\n\nIf this was not you, ignore this email: "
+            "your password has not changed.")
+    try:
+        EmailAdapter().send(email, "Reset your FlowForge password", body)
+    except IntegrationError:
+        pass  # the caller already answered; there is nobody to tell, and the user can simply ask again
+
+
+@router.post("/forgot")
+def forgot_password(body: ForgotIn, background: BackgroundTasks, db: Session = Depends(get_db)):
+    """Always answers the same way, so it cannot be used to find out which addresses have accounts."""
+    reply = {"ok": True, "message": "If that address has an account, a reset link is on its way."}
+    if not password_reset_available():
+        raise HTTPException(status_code=404, detail="Password reset by email is not set up. Ask your administrator.")
+    email = normalise_email(body.email)
+    user = db.query(User).filter(User.email == email, User.is_active.is_(True)).first()
+    if user is None:
+        return reply
+    recent = db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id,
+                                                 PasswordResetToken.created_at > utcnow() - timedelta(hours=1)).count()
+    if recent >= 3:
+        return reply  # at most three links an hour per account
+    token = secrets.token_urlsafe(32)
+    db.add(PasswordResetToken(user_id=user.id, token_hash=_hash_token(token),
+                              expires_at=utcnow() + timedelta(minutes=settings.password_reset_minutes)))
+    audit.record(db, org_id=user.org_id, workflow_id=None, actor_type="user", actor=email[:200], action="auth.password_reset_requested",
+                 status="ok")
+    db.commit()
+    background.add_task(_send_reset_email, user.email, user.name, token)  # off the request path: same response time either way
+    return reply
+
+
+@router.post("/reset")
+def reset_password(body: ResetIn, request: Request, db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    check_ip_throttle(db, ip)
+    row = db.query(PasswordResetToken).filter(PasswordResetToken.token_hash == _hash_token(body.token)).first()
+    now = utcnow()
+    expires = row.expires_at if row is not None else None
+    if expires is not None and expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if row is None or row.used_at is not None or expires < now:
+        record_ip_failure(db, ip)
+        raise HTTPException(status_code=400, detail="This reset link is invalid or has expired. Request a new one.")
+    user = db.get(User, row.user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=400, detail="This reset link is invalid or has expired. Request a new one.")
+    user.password_hash = hash_password(body.password)
+    for t in db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None)):
+        t.used_at = now  # this link and any other outstanding ones are now spent
+    clear_throttle(db, f"{ip}:{user.email}")
+    audit.record(db, org_id=user.org_id, workflow_id=None, actor_type="user", actor=user.name, action="auth.password_reset", status="ok")
+    db.commit()
+    return {"ok": True}

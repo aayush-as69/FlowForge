@@ -37,6 +37,8 @@ def _bootstrap():
         # Data-defined functions (e.g. Expense Approval) are not demo data: existing tenants pick them up on start.
         for org in db.query(Organization).all():
             seed.ensure_data_functions(db, org)
+        if settings.demo_public_login:
+            seed.ensure_public_demo_user(db)
     n = runner.resume_interrupted()
     if n:
         log.info("resumed %s interrupted workflow(s)", n)
