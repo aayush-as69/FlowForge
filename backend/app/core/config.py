@@ -92,6 +92,12 @@ class Settings:
         # Base URL used in password reset links (Render provides RENDER_EXTERNAL_URL). Never taken from request headers.
         self.app_url = (os.getenv("APP_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
         self.password_reset_minutes = int(os.getenv("PASSWORD_RESET_MINUTES", "30"))
+        # Olostep live web research (market price benchmarks, vendor signals). Leave the key empty to stay simulated.
+        self.olostep_api_key = os.getenv("OLOSTEP_API_KEY", "").strip()
+        self.olostep_base_url = os.getenv("OLOSTEP_BASE_URL", "https://api.olostep.com").strip().rstrip("/")
+        self.olostep_timeout = float(os.getenv("OLOSTEP_TIMEOUT", "45"))
+        # A vendor unit price this far above/below the researched typical market price is flagged (never auto-blocked).
+        self.market_tolerance_pct = float(os.getenv("MARKET_TOLERANCE_PCT", "25"))
         self.retry_backoff = float(os.getenv("FF_RETRY_BACKOFF", "0.8"))
         self.sync_runner = os.getenv("FF_SYNC_RUNNER", "0") == "1"
         # Assumptions behind the savings estimate (shown next to every figure in the UI; override per deployment).

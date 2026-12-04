@@ -35,6 +35,11 @@ AI-native automation that takes a whole business function from first input to fi
   - **Level 2** `review` – a human reviews before it proceeds
   - **Level 3** `human_decision` – a human makes the call
 
+### 🌐 Market Intelligence agent (Olostep)
+- **Live web research** – after vendors are compared, a `market_check` step uses [Olostep](https://olostep.com)'s Answers API to research the current market price of the requested item and the selected vendor's public reputation
+- **AI gathers evidence, code decides** – prices are only used if cited sources back them; a deterministic benchmark (`MARKET_TOLERANCE_PCT`) compares them with the vendor's quote, and a flagged result raises the request to Level 2 review with the sources shown to the approver
+- **Safe by design** – read-only tools behind the existing allow-list (`market:read`), every call audited and idempotent, and if research is unavailable the workflow carries on. Without `OLOSTEP_API_KEY` the adapter is simulated from vendor catalogues and can never change an outcome
+
 ### 🧯 Exceptions & humans in the loop
 - **Exception engine** – detect → classify → retry → auto-resolve → escalate to a human → record → resume
 - **Approval center** – approve, reject, modify or escalate, with RBAC and separation of duties
@@ -61,6 +66,7 @@ Browser ──► Next.js (UI, /api/health, proxy) ──/api/*──► FastAPI
 | **Policy engine** | `backend/app/services/policy_engine.py` | Pure functions over policy rows (`rule_type` + params) |
 | **Decisions** | `backend/app/decisions` | Level 1/2/3 autonomy with rule trace |
 | **Exceptions** | `backend/app/exceptions` | Detect, classify, retry, resolve, escalate |
+| **Market intelligence** | `backend/app/integrations/olostep.py`, `services/market_benchmark.py` | Olostep client, benchmark logic and the `market_check` step in `workflows/procurement.py` |
 | **Agents** | `backend/app/agents` | Extraction (LLM + deterministic fallback), planner, explanations, tool registry |
 | **Integrations** | `backend/app/integrations` | ERP, CRM, email, vendor DB, HR, accounting, document storage — **simulated** adapters, except email, which sends real mail when `SMTP_HOST` is set |
 | **API** | `backend/app/api` | REST handlers: auth, requests, workflows, approvals, exceptions, admin |
@@ -130,6 +136,9 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 | `SMTP_REDIRECT_TO` | – | Sandbox: deliver every message to this one inbox, with the real recipient in the subject. Without it, mail to reserved demo domains (`*.example`) is skipped, not faked |
 | `NEXT_PUBLIC_DEMO_LOGIN` | – | `1` shows demo role shortcuts on the sign-in page (build-time). Off by default |
 | `FF_DEMO_MODE` | `1` dev / `0` production | Enables scripted demo scenarios (`demo:run`) |
+| `OLOSTEP_API_KEY` | – | Turns the Market Intelligence integration live (Olostep web research). Empty keeps it simulated |
+| `OLOSTEP_BASE_URL` / `OLOSTEP_TIMEOUT` | `https://api.olostep.com` / `45` | API endpoint and per-request timeout in seconds (research tasks take 3–30 s) |
+| `MARKET_TOLERANCE_PCT` | `25` | How far a vendor's unit price may sit from the researched market price before it is flagged |
 | `LLM_API_KEY` | – | Omit to use the heuristic extractor (`OPENAI_API_KEY` also works) |
 | `LLM_BASE_URL` / `LLM_MODEL` | – | OpenAI-compatible endpoint and model |
 | `API_METRIC_RETENTION_DAYS` | – | Metric retention, default `90` |

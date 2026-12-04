@@ -15,19 +15,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import utcnow
+from app.integrations import olostep
+from app.integrations.errors import IntegrationError, IntegrationTimeout, IntegrationUnavailable  # noqa: F401 - re-exported
 from app.models import Integration, Vendor
-
-
-class IntegrationError(Exception):
-    code = "INTEGRATION_UNAVAILABLE"
-
-
-class IntegrationTimeout(IntegrationError):
-    code = "INTEGRATION_TIMEOUT"
-
-
-class IntegrationUnavailable(IntegrationError):
-    code = "INTEGRATION_UNAVAILABLE"
 
 
 def _ref(prefix: str, *parts: Any) -> str:
@@ -208,9 +198,77 @@ class DocumentStorageAdapter(Adapter):
         return {"ref": f"doc://flowforge/procurement/{name}#{hashlib.sha1(content.encode()).hexdigest()[:8]}", "bytes": len(content), "idempotency_key": idempotency_key}
 
 
+class MarketIntelAdapter(Adapter):
+    """Live web research through Olostep (https://olostep.com) when ``OLOSTEP_API_KEY`` is set, otherwise a
+    deterministic simulation built from the organisation's own vendor catalogue. Output is *evidence for a
+    decision*: callers compare numbers deterministically and treat any free text as display-only."""
+    key, base_latency = "market_intel", 8000
+
+    @property
+    def live(self) -> bool:
+        return olostep.configured()
+
+    def health(self) -> dict:
+        if not self.live:
+            return super().health()
+        started = time.perf_counter()
+        try:
+            olostep.OlostepClient().health()
+        except IntegrationError:
+            return {"ok": False, "latency_ms": round((time.perf_counter() - started) * 1000)}
+        return {"ok": True, "latency_ms": round((time.perf_counter() - started) * 1000)}
+
+    def research_price(self, org_id: int, item: str, category: str, region: str = "India",
+                       idempotency_key: str | None = None) -> dict:
+        if not self.live:
+            return self._simulated_price(org_id, category)
+        what = f"{item} ({category})" if item and item.lower() != category.lower() else category
+        task = (f"Find the current market price in Indian rupees (INR) for one unit of: {what}, as sold to businesses in {region} "
+                "by reputable sellers. Report the lowest, the typical (median) and the highest unit price you can verify, "
+                "as plain numbers without currency symbols.")
+        result = olostep.OlostepClient().answer(
+            task, {"low_price_inr": "", "typical_price_inr": "", "high_price_inr": "", "notes": ""})
+        data = result["data"] if isinstance(result["data"], dict) else {}
+        low, typ, high = (olostep.parse_amount(data.get(k)) for k in ("low_price_inr", "typical_price_inr", "high_price_inr"))
+        verified = bool(typ and result["sources"] and (low is None or low <= typ) and (high is None or typ <= high))
+        notes = str(data.get("notes") or "")[:400]
+        if not verified:
+            notes = (notes + " " if notes else "") + "Figures could not be verified against cited sources and are not used."
+        return {"delivery": "olostep", "currency": "INR", "low": low if verified else None, "typical": typ if verified else None,
+                "high": high if verified else None, "verified": verified, "sources": result["sources"], "notes": notes.strip(),
+                "answer_id": result["id"], "idempotency_key": idempotency_key}
+
+    def vendor_signals(self, vendor_name: str, idempotency_key: str | None = None) -> dict:
+        if not self.live:
+            return {"delivery": "simulated", "sentiment": "neutral", "summary": "No live web research (Olostep not configured).",
+                    "risk_flags": [], "sources": [], "idempotency_key": idempotency_key}
+        task = (f"Research the company '{vendor_name}' as an IT/office supplier in India: recent reputation, customer reviews, "
+                "legal or fraud complaints, insolvency or supply-chain problems. Be factual and cite sources.")
+        result = olostep.OlostepClient().answer(
+            task, {"sentiment": "positive, neutral or negative", "summary": "", "risk_flags": []})
+        data = result["data"] if isinstance(result["data"], dict) else {}
+        sentiment = str(data.get("sentiment") or "").strip().lower()
+        flags = data.get("risk_flags") if isinstance(data.get("risk_flags"), list) else []
+        return {"delivery": "olostep", "sentiment": sentiment if sentiment in {"positive", "neutral", "negative"} else "neutral",
+                "summary": str(data.get("summary") or "")[:500], "risk_flags": [str(f)[:200] for f in flags if f][:5],
+                "sources": result["sources"], "answer_id": result["id"], "idempotency_key": idempotency_key}
+
+    def _simulated_price(self, org_id: int, category: str) -> dict:
+        prices = sorted(v.catalog[category] for v in self.db.query(Vendor).filter(Vendor.org_id == org_id)
+                        if v.catalog and v.catalog.get(category))
+        if not prices:
+            return {"delivery": "simulated", "currency": "INR", "low": None, "typical": None, "high": None, "verified": False,
+                    "sources": [], "notes": "No catalogue prices to simulate a market range from."}
+        median = prices[len(prices) // 2] if len(prices) % 2 else round((prices[len(prices) // 2 - 1] + prices[len(prices) // 2]) / 2)
+        return {"delivery": "simulated", "currency": "INR", "low": round(prices[0] * 0.97), "typical": median,
+                "high": round(prices[-1] * 1.03), "verified": True, "sources": [],
+                "notes": "Simulated from vendor catalogues; set OLOSTEP_API_KEY for live web research."}
+
+
 ADAPTER_CLASSES: dict[str, type[Adapter]] = {
     "erp": ERPAdapter, "accounting": AccountingAdapter, "hr": HRAdapter, "crm": CRMAdapter,
     "email": EmailAdapter, "vendor_db": VendorDBAdapter, "documents": DocumentStorageAdapter,
+    "market_intel": MarketIntelAdapter,
 }
 
 
@@ -239,5 +297,7 @@ def check_health(db: Session, row: Integration) -> Integration:
         row.status = "connected" if info["ok"] else "degraded"
     if row.key == "email":
         row.mode = "live" if email_is_live() else "mock"
+    elif row.key == "market_intel":
+        row.mode = "live" if olostep.configured() else "mock"
     row.last_checked_at = utcnow()
     return row

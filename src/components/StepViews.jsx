@@ -65,11 +65,32 @@ function DecisionView({ out }) {
   );
 }
 
+function MarketView({ out }) {
+  if (out.status !== "researched") return <p className="text-sm text-slate-600">{out.reason || "Market research was not available for this run."}</p>;
+  const { price, signals, assessment } = out;
+  const tone = { in_line: "green", above_market: "amber", below_market: "amber" }[assessment.verdict];
+  const sources = [...(price.sources || []), ...(signals.sources || [])].filter((u) => /^https?:\/\//.test(u));
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={tone}>{titleCase(assessment.verdict)}{assessment.delta_pct != null && ` (${assessment.delta_pct > 0 ? "+" : ""}${assessment.delta_pct}%)`}</Badge>
+        <Badge>{price.delivery === "olostep" ? "Live web research · Olostep" : "Simulated"}</Badge>
+        {signals.sentiment && <Badge tone={signals.sentiment === "negative" ? "amber" : undefined}>vendor signals: {signals.sentiment}</Badge>}
+      </div>
+      {price.typical != null && <p className="text-sm text-slate-700">Market {inr(price.low)} – {inr(price.high)}, typical {inr(price.typical)} · vendor {inr(out.vendor_unit_price)}</p>}
+      <ul className="list-disc pl-5 text-xs text-slate-600">{assessment.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
+      {signals.summary && <p className="text-xs text-slate-600">{signals.summary}</p>}
+      {sources.length > 0 && <ul className="text-xs">{sources.map((u) => <li key={u}><a href={u} target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline break-all">{u}</a></li>)}</ul>}
+    </div>
+  );
+}
+
 export function StepOutput({ step }) {
   const o = step.output;
   if (!o) return <span className="text-xs text-slate-400">No output yet</span>;
   if (step.key === "policy_check") return <PolicyList results={o.results} />;
   if (step.key === "vendor_evaluation" && o.offers) return <div className="space-y-2"><VendorTable offers={o.offers} selectedId={o.selected?.vendor_id} compact /><p className="text-sm text-slate-700">{o.recommendation}</p></div>;
+  if (step.key === "market_check" && o.status) return <MarketView out={o} />;
   if (step.key === "decision" && o.trace) return <div className="space-y-3"><DecisionView out={o} />{o.policy && <PolicyList results={o.policy.results} />}</div>;
   if (step.key === "verification" && o.checks) return (
     <ul className="space-y-1">{o.checks.map((c) => <li key={c.check} className="flex gap-2 text-sm"><span className={cn("w-4 text-center font-semibold", c.ok ? "text-emerald-600" : "text-red-600")}>{c.ok ? "✓" : "✕"}</span><span>{c.check} <span className="text-xs text-slate-500">— {c.detail}</span></span></li>)}</ul>
