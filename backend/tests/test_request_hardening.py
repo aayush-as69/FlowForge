@@ -3,7 +3,6 @@ from datetime import timedelta
 
 from fastapi.testclient import TestClient
 
-from app.core import db as database
 from app.core.security import utcnow
 from app.main import MAX_BODY_BYTES, _purge_old_rows, app
 from app.models import LoginThrottle
