@@ -108,10 +108,25 @@ INTEGRATIONS = [
     ("accounting", "Accounting", "Budget checks, commitments and invoice matching", "NetSuite (simulated)",
      ["Check budget", "Reserve commitment", "Three-way match"]),
     ("documents", "Document Storage", "Request archives and purchase order documents", "SharePoint (simulated)", ["Store document"]),
+    ("market_intel", "Market Intelligence", "Live web research: market price benchmarks and vendor reputation signals",
+     "Olostep (simulated until OLOSTEP_API_KEY is set)", ["Research market price", "Research vendor signals"]),
 ]
 
 
 DATA_FUNCTIONS = {"expense_approval": "expense-approval", "it_access": "it-access-request", "invoice_processing": "invoice-processing"}  # function key -> builder template that defines it
+
+
+def ensure_integrations(db: Session, org: Organization) -> None:
+    """Add integrations introduced after an organisation was first seeded. Idempotent."""
+    have = {k for (k,) in db.query(Integration.key).filter(Integration.org_id == org.id)}
+    added = False
+    for key, name, desc, provider, caps in INTEGRATIONS:
+        if key not in have:
+            db.add(Integration(org_id=org.id, key=key, name=name, description=desc, provider=provider, mode="mock",
+                               status="connected", latency_ms=60, last_checked_at=utcnow(), capabilities=caps))
+            added = True
+    if added:
+        db.commit()
 
 
 def ensure_data_functions(db: Session, org: Organization) -> None:

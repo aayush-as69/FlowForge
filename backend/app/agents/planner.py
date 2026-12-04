@@ -14,6 +14,7 @@ def build_plan(wf) -> list[dict]:
         {"step": "understand", "intent": f"Confirm extracted data ({r.quantity}× {r.category}, budget {inr(r.budget)}) and enrich with requester context from CRM"},
         {"step": "policy_check", "intent": "Validate category, budget, quantity, documentation and HR requirement against configured policies"},
         {"step": "vendor_evaluation", "intent": f"Compare approved vendors on price, delivery{when}, rating, warranty and reliability; flag price anomalies"},
+        {"step": "market_check", "intent": "Research the live market price and the selected vendor's public reputation on the web (Olostep) and flag disagreement"},
         {"step": "decision", "intent": "Apply decision rules to choose Level 1 auto-execute, Level 2 review or Level 3 human decision"},
         {"step": "approval", "intent": "Request human approval only if the decision rules demand it"},
         {"step": "purchase_order", "intent": "Confirm vendor availability, check budget and issue the purchase order"},
