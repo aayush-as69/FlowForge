@@ -226,17 +226,38 @@ class MarketIntelAdapter(Adapter):
         task = (f"Find the current market price in Indian rupees (INR) for one unit of: {what}, as sold to businesses in {region} "
                 "by reputable sellers. Report the lowest, the typical (median) and the highest unit price you can verify, "
                 "as plain numbers without currency symbols.")
-        result = olostep.OlostepClient().answer(
-            task, {"low_price_inr": "", "typical_price_inr": "", "high_price_inr": "", "notes": ""})
+        client = olostep.OlostepClient()
+        result = client.answer(task, {"low_price_inr": "", "typical_price_inr": "", "high_price_inr": "", "notes": ""})
         data = result["data"] if isinstance(result["data"], dict) else {}
-        low, typ, high = (olostep.parse_amount(data.get(k)) for k in ("low_price_inr", "typical_price_inr", "high_price_inr"))
-        verified = bool(typ and result["sources"] and (low is None or low <= typ) and (high is None or typ <= high))
+        claimed = {k: olostep.parse_amount(data.get(f"{k}_price_inr")) for k in ("low", "typical", "high")}
+        # The model's numbers are only a claim. Open the cited pages and keep a figure only if it appears in their text.
+        evidence = self._check_sources(client, result["sources"], claimed)
+        supported = {k for k, ok in evidence["supported"].items() if ok}
+        verified = "typical" in supported
         notes = str(data.get("notes") or "")[:400]
         if not verified:
-            notes = (notes + " " if notes else "") + "Figures could not be verified against cited sources and are not used."
-        return {"delivery": "olostep", "currency": "INR", "low": low if verified else None, "typical": typ if verified else None,
-                "high": high if verified else None, "verified": verified, "sources": result["sources"], "notes": notes.strip(),
+            notes = (notes + " " if notes else "") + "No cited page contained the reported price, so the figures are not used."
+        keep = lambda k: claimed[k] if verified and k in supported else None  # noqa: E731
+        return {"delivery": "olostep", "currency": "INR", "low": keep("low"), "typical": keep("typical"), "high": keep("high"),
+                "verified": verified, "sources": result["sources"], "evidence": evidence["pages"], "notes": notes.strip(),
                 "answer_id": result["id"], "idempotency_key": idempotency_key}
+
+    @staticmethod
+    def _check_sources(client, sources: list[str], claimed: dict) -> dict:
+        """Scrape up to three cited pages and record which claimed figures each one actually contains."""
+        supported = {k: False for k, v in claimed.items() if v}
+        pages = []
+        for url in sources[:3]:
+            try:
+                text = client.scrape_markdown(url)["markdown"]
+            except IntegrationError:  # a page we cannot read is simply not evidence
+                pages.append({"url": url, "readable": False, "found": []})
+                continue
+            found = [k for k, v in claimed.items() if v and olostep.price_in_text(text, v)]
+            for k in found:
+                supported[k] = True
+            pages.append({"url": url, "readable": True, "found": found})
+        return {"supported": supported, "pages": pages}
 
     def vendor_signals(self, vendor_name: str, idempotency_key: str | None = None) -> dict:
         if not self.live:

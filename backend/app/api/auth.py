@@ -34,7 +34,7 @@ def _start_session(response: Response, user: User, remember: bool = True, hours:
     """Set the session cookie. Not remembered -> a browser-session cookie (gone when the browser closes) and a shorter token."""
     lifetime = hours if hours is not None else (settings.session_hours if remember else min(settings.session_hours, SHORT_SESSION_HOURS))
     persistent = remember and hours is None
-    response.set_cookie(COOKIE_NAME, create_token(user.id, user.role, hours=lifetime), httponly=True, samesite="lax",
+    response.set_cookie(COOKIE_NAME, create_token(user.id, user.role, hours=lifetime, session_version=user.session_version or 0), httponly=True, samesite="lax",
                         secure=settings.cookie_secure, max_age=int(lifetime * 3600) if persistent else None, path="/")
 
 
@@ -164,9 +164,17 @@ def reset_password(body: ResetIn, request: Request, db: Session = Depends(get_db
     user = db.get(User, row.user_id)
     if user is None or not user.is_active:
         raise HTTPException(status_code=400, detail="This reset link is invalid or has expired. Request a new one.")
+    # Claim the link with a conditional UPDATE: of two simultaneous requests carrying the same token exactly one gets rowcount 1.
+    claimed = db.query(PasswordResetToken).filter(PasswordResetToken.id == row.id, PasswordResetToken.used_at.is_(None)) \
+        .update({"used_at": now}, synchronize_session=False)
+    if claimed != 1:
+        db.rollback()
+        record_ip_failure(db, ip)
+        raise HTTPException(status_code=400, detail="This reset link is invalid or has expired. Request a new one.")
     user.password_hash = hash_password(body.password)
+    user.session_version = (user.session_version or 0) + 1  # every session issued before this moment is now rejected
     for t in db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None)):
-        t.used_at = now  # this link and any other outstanding ones are now spent
+        t.used_at = now  # any other outstanding links are spent too
     clear_throttle(db, f"{ip}:{user.email}")
     audit.record(db, org_id=user.org_id, workflow_id=None, actor_type="user", actor=user.name, action="auth.password_reset", status="ok")
     db.commit()

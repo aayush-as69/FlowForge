@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from sqlalchemy import text
 from sqlalchemy.pool import StaticPool
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -16,7 +16,7 @@ from app.core import db as database
 from app.core.db import get_db
 from app.core.config import settings
 from app.core.security import decode_token, extract_token, rate_limit_check
-from app.models import ApiMetric, Organization, RevokedToken, User
+from app.models import ApiMetric, LoginThrottle, Organization, RevokedToken, User
 from app.services import runner, seed
 
 log = logging.getLogger("flowforge")
@@ -70,6 +70,41 @@ def _purge_old_rows(db) -> None:
     cutoff = database.utcnow() - timedelta(days=settings.api_metric_retention_days)
     db.query(ApiMetric).filter(ApiMetric.ts < cutoff).delete(synchronize_session=False)
     db.query(RevokedToken).filter(RevokedToken.expires_at < database.utcnow()).delete(synchronize_session=False)
+    # Throttle windows last minutes; a bucket untouched for a day can never matter again.
+    db.query(LoginThrottle).filter(LoginThrottle.updated_at < database.utcnow() - timedelta(days=1)).delete(synchronize_session=False)
+
+
+class BodyTooLarge(HTTPException):
+    """An HTTPException on purpose: FastAPI re-raises these while parsing a body (anything else becomes a 422)."""
+
+    def __init__(self):
+        super().__init__(status_code=413, detail="Request body is too large.")
+
+
+class BodyLimitMiddleware:
+    """Counts the bytes that actually arrive, so chunked requests and requests without Content-Length cannot slip past the cap."""
+
+    def __init__(self, app, max_bytes: int = MAX_BODY_BYTES):
+        self.app, self.max_bytes = app, max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] not in _UNSAFE_METHODS:
+            return await self.app(scope, receive, send)
+        seen = 0
+
+        async def counting_receive():
+            nonlocal seen
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > self.max_bytes:
+                    raise BodyTooLarge()
+            return message
+
+        await self.app(scope, counting_receive, send)
+
+
+app.add_middleware(BodyLimitMiddleware)
 
 
 @app.middleware("http")
