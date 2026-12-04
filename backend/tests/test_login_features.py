@@ -127,3 +127,28 @@ def test_reset_rejects_expired_unknown_and_weak(reset_on, db):
     row.expires_at = utcnow() - timedelta(minutes=1)
     db.commit()
     assert anon().post("/api/auth/reset", json={"token": token, "password": NEW_PW}).status_code == 400
+
+
+def test_reset_revokes_every_session_issued_before_it(reset_on, db):
+    old = anon()
+    assert old.post("/api/auth/login", json={"email": "rita@company.io", "password": "old-password-12345"}).status_code == 200
+    assert old.get("/api/auth/me").status_code == 200
+    anon().post("/api/auth/forgot", json={"email": "rita@company.io"})
+    assert anon().post("/api/auth/reset", json={"token": emailed_token(), "password": NEW_PW}).status_code == 200
+    assert old.get("/api/auth/me").status_code == 401  # the stolen/forgotten session is dead
+    fresh = anon()
+    assert fresh.post("/api/auth/login", json={"email": "rita@company.io", "password": NEW_PW}).status_code == 200
+    assert fresh.get("/api/auth/me").status_code == 200
+
+
+def test_reset_token_cannot_be_claimed_twice(reset_on, db):
+    anon().post("/api/auth/forgot", json={"email": "rita@company.io"})
+    token = emailed_token()
+    row = db.query(PasswordResetToken).one()
+    assert anon().post("/api/auth/reset", json={"token": token, "password": NEW_PW}).status_code == 200
+    db.expire_all()
+    assert row.used_at is not None
+    version = db.query(User).filter_by(email="rita@company.io").one().session_version
+    assert anon().post("/api/auth/reset", json={"token": token, "password": "another-new-password-2"}).status_code == 400
+    db.expire_all()
+    assert db.query(User).filter_by(email="rita@company.io").one().session_version == version  # the rejected attempt changed nothing

@@ -25,7 +25,8 @@ def test_clean_sources_keeps_only_http_urls_and_dedupes():
 
 
 @pytest.mark.parametrize("raw,expected", [("₹82,000", 82000), ("Rs. 82000", 82000), ("82k", 82000), ("1.5 lakh", 150000),
-                                          (82000, 82000), (0, None), ("n/a", None), (True, None), (None, None)])
+                                          (82000, 82000), (0, None), ("n/a", None), (True, None), (None, None),
+                                          ("16GB product, ₹80,000", None), ("70,000 - 90,000", None)])
 def test_parse_amount(raw, expected):
     assert olostep.parse_amount(raw) == expected
 
@@ -50,8 +51,17 @@ def test_assess_in_line_unverified_and_negative_signals():
 
 
 class FakeClient:
-    def __init__(self, data, sources=("https://shop.example/laptops",)):
+    """``pages`` maps url -> page text. By default the cited page quotes every figure the model reported."""
+
+    def __init__(self, data, sources=("https://shop.example/laptops",), pages=None):
         self.data, self.sources, self.tasks = data, list(sources), []
+        default = " ".join(f"{v:,}" if isinstance(v, int) else str(v) for v in data.values()) if isinstance(data, dict) else ""
+        self.pages = pages if pages is not None else {u: default for u in self.sources}
+
+    def scrape_markdown(self, url):
+        if url not in self.pages:
+            raise IntegrationTimeout("page unavailable")
+        return {"id": "scrape_1", "url": url, "markdown": self.pages[url], "title": None}
 
     def answer(self, task, json_format=None):
         self.tasks.append(task)
@@ -71,9 +81,14 @@ def test_research_price_live_returns_verified_numbers(live):
     assert out["sources"] == ["https://shop.example/laptops"]
 
 
-def test_research_price_live_discards_uncited_or_inconsistent_figures(live):
-    live.setattr(olostep, "OlostepClient", lambda: FakeClient({"low_price_inr": 1, "typical_price_inr": 80000, "high_price_inr": 2}))
-    assert MarketIntelAdapter(None).research_price(1, "laptop", "laptop")["verified"] is False
+def test_research_price_live_discards_uncited_or_unsupported_figures(live):
+    data = {"low_price_inr": 1, "typical_price_inr": 80000, "high_price_inr": 2}
+    live.setattr(olostep, "OlostepClient", lambda: FakeClient(data, pages={"https://shop.example/laptops": "Laptops from 70,000"}))
+    out = MarketIntelAdapter(None).research_price(1, "laptop", "laptop")
+    assert out["verified"] is False and out["typical"] is None  # the cited page never mentions 80,000
+    live.setattr(olostep, "OlostepClient", lambda: FakeClient(data, pages={}))  # page cannot be read at all
+    out = MarketIntelAdapter(None).research_price(1, "laptop", "laptop")
+    assert out["verified"] is False and out["evidence"] == [{"url": "https://shop.example/laptops", "readable": False, "found": []}]
     live.setattr(olostep, "OlostepClient", lambda: FakeClient({"typical_price_inr": 80000}, sources=[]))
     out = MarketIntelAdapter(None).research_price(1, "laptop", "laptop")
     assert out["verified"] is False and out["typical"] is None
@@ -167,3 +182,19 @@ def test_unavailable_research_is_skipped_and_workflow_completes(db, users, live)
     step = _step(db, wf, "market_check")
     assert step.status == "skipped" and wf.status == "completed"
     assert wf.context["market"]["status"] == "unavailable"
+
+
+def test_research_price_keeps_only_figures_found_in_the_cited_pages(live):
+    data = {"low_price_inr": 70000, "typical_price_inr": 80000, "high_price_inr": 95000}
+    live.setattr(olostep, "OlostepClient", lambda: FakeClient(data, pages={"https://shop.example/laptops": "Our price: ₹80,000 (was 99,999)"}))
+    out = MarketIntelAdapter(None).research_price(1, "laptop", "laptop")
+    assert out["verified"] and out["typical"] == 80000 and out["low"] is None and out["high"] is None
+    assert out["evidence"] == [{"url": "https://shop.example/laptops", "readable": True, "found": ["typical"]}]
+
+
+@pytest.mark.parametrize("text,amount,expected", [
+    ("Price ₹82,000 incl. GST", 82000, True), ("Price 82000", 82000, True), ("₹1,00,000 only", 100000, True), ("₹100,000", 100000, True),
+    ("Price ₹82,000.00", 82000, True), ("SKU 182,000", 82000, False), ("₹82,0001", 82000, False), ("from 8,200", 82000, False),
+    ("", 82000, False), ("anything", 0, False)])
+def test_price_in_text(text, amount, expected):
+    assert olostep.price_in_text(text, amount) is expected

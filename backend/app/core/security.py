@@ -54,9 +54,10 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def create_token(user_id: int, role: str, hours: float | None = None) -> str:
+def create_token(user_id: int, role: str, hours: float | None = None, session_version: int = 0) -> str:
     exp = utcnow() + timedelta(hours=settings.session_hours if hours is None else hours)
-    return jwt.encode({"sub": str(user_id), "role": role, "exp": exp, "jti": uuid.uuid4().hex}, settings.secret_key, algorithm="HS256")
+    return jwt.encode({"sub": str(user_id), "role": role, "exp": exp, "jti": uuid.uuid4().hex, "sv": session_version},
+                      settings.secret_key, algorithm="HS256")
 
 
 def decode_token(token: str) -> dict | None:
@@ -88,6 +89,8 @@ def get_current_user(request: Request, db: Session = Depends(get_db)):
         user = None
     if not user or not user.is_active:
         raise HTTPException(status_code=401, detail="This account is unavailable.")
+    if int(payload.get("sv", 0)) != (user.session_version or 0):
+        raise HTTPException(status_code=401, detail="This session has ended because the account's credentials changed. Please sign in again.")
     return user
 
 

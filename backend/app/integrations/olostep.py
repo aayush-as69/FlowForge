@@ -110,18 +110,49 @@ def clean_sources(sources: Any) -> list[str]:
     return out[:10]
 
 
+_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_MULTIPLIER = {"k": 1_000, "lakh": 100_000, "lac": 100_000, "l": 100_000}
+
+
 def parse_amount(value: Any) -> float | None:
-    """'₹82,000', 'Rs. 82000', '82k', 82000 → 82000.0. Anything that is not a clear positive number → None."""
+    """'₹82,000', 'Rs. 82000', '82k', 1.5 lakh → a positive number. Anything with zero or *several* distinct numbers
+    ('16GB product, ₹80,000', '70,000 - 90,000') is ambiguous and returns None rather than guessing."""
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
         return float(value) if value > 0 else None
     if not isinstance(value, str):
         return None
-    text = value.lower().replace(",", "")
-    m = re.search(r"(\d+(?:\.\d+)?)\s*(k|lakh|lac|l)?\b", text)
+    text = value.lower()
+    found = _NUMBER.findall(text)
+    if len({f.replace(",", "") for f in found}) != 1:
+        return None
+    m = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(k|lakh|lac|l)?\b", text)
     if not m:
         return None
-    number = float(m.group(1))
-    number *= {"k": 1_000, "lakh": 100_000, "lac": 100_000, "l": 100_000}.get(m.group(2) or "", 1)
+    try:
+        number = float(m.group(1).replace(",", ""))
+    except ValueError:
+        return None
+    number *= _MULTIPLIER.get(m.group(2) or "", 1)
     return number if number > 0 else None
+
+
+def price_in_text(text: str, amount: float) -> bool:
+    """True if ``amount`` appears as a standalone price in page text, in plain, western (82,000) or Indian (1,00,000) grouping."""
+    if not text or not amount or amount <= 0:
+        return False
+    whole = int(round(amount))
+    digits = str(whole)
+    variants = {digits, f"{whole:,}"}
+    if len(digits) > 3:  # Indian grouping: last three digits, then pairs
+        head, tail = digits[:-3], digits[-3:]
+        pairs = []
+        while len(head) > 2:
+            pairs.insert(0, head[-2:])
+            head = head[:-2]
+        variants.add(",".join(([head] if head else []) + pairs + [tail]))
+    for v in variants:
+        if re.search(rf"(?<![\d,.]){re.escape(v)}(?:\.0{{1,2}})?(?![\d]|,\d)", text):
+            return True
+    return False
