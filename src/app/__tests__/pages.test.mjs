@@ -253,3 +253,21 @@ test("a data-defined function page cannot start runs without the operate permiss
   await waitFor(() => assert.ok(screen.getByText("Manager approval")));
   assert.equal(screen.getByText("Start workflow").disabled, true);
 });
+
+test("submitting a procurement request sends only fields the server accepts (no demo_faults)", async () => {
+  for (const [role, perms] of [["requester", ["requests:create", "workflows:read"]], ["manager", ["requests:create", "workflows:read", "demo:run"]]]) {
+    const calls = mockFetch({
+      "GET /auth/me": { user: user(role), permissions: perms },
+      "GET /functions/procurement/scenarios": [],
+      "POST /requests": { id: 5, status: "extracted", fields: {}, demo_faults: [] },
+    });
+    const view = render(h(AuthProvider, null, h(Procurement)));
+    await waitFor(() => assert.ok(screen.getByText(/Understand request/)));
+    fireEvent.change(screen.getByLabelText("Describe what you need"), { target: { value: "I need a laptop, budget ₹1,00,000" } });
+    fireEvent.click(screen.getByText(/Understand request/));
+    await waitFor(() => assert.ok(calls.some((c) => c.key === "POST /requests")));
+    const body = calls.find((c) => c.key === "POST /requests").body;
+    assert.deepEqual(Object.keys(body).sort(), ["source", "text"], `${role} body keys`);
+    view.unmount();
+  }
+});
