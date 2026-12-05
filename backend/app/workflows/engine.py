@@ -130,7 +130,7 @@ def _execute(db: Session, wf: Workflow, definition: WorkflowDefinition, step: Wo
     except FlowException as fe:
         db.commit()  # keep context the handler recorded before raising
         return _on_exception(sctx, fe)
-    except Exception as exc:  # noqa: BLE001 - classified by the exception engine
+    except Exception:  # noqa: BLE001 - classified by the exception engine
         db.rollback()
         # The raw message can carry SQL, provider errors or paths, and these fields are shown to tenant users.
         # Show a reference instead and keep the detail in the server log.

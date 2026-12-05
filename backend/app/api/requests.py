@@ -1,5 +1,5 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from sqlalchemy import update
+from sqlalchemy import update as sql_update
 from sqlalchemy.orm import Session
 
 from app.api import serializers as ser
@@ -100,7 +100,7 @@ def execute(rid: int, bg: BackgroundTasks, db: Session = Depends(get_db), user=D
         wf = svc.start_workflow(db, req, user)
     except Exception:
         db.rollback()  # let the person try again rather than leaving the request stuck as 'executing' with no workflow
-        db.execute(update(Request).where(Request.id == req.id, Request.status == "executing").values(status="extracted"))
+        db.execute(sql_update(Request).where(Request.id == req.id, Request.status == "executing").values(status="extracted"))
         db.commit()
         raise
     bg.add_task(runner.submit, wf.id)
