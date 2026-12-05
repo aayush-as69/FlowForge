@@ -46,3 +46,13 @@ export function dayChange(series) {
   const today = series[series.length - 1].completed, before = series[series.length - 2].completed;
   return before > 0 ? ((today - before) / before) * 100 : null;
 }
+
+/** Rows → CSV text. Quotes every cell and neutralises leading =,+,-,@ so a spreadsheet never runs an audit reason as a formula. */
+export function csvOf(rows) {
+  const cell = (v) => {
+    let t = v == null ? "" : String(v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+    return `"${t.replace(/"/g, '""')}"`;
+  };
+  return rows.map((r) => r.map(cell).join(",")).join("\r\n");
+}

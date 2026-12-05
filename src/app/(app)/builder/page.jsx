@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useAuth } from "@/components/AuthProvider";
-import { Async, Badge, Button, Card, CardHeader, EmptyState, Field, PageHeader, inputCls } from "@/components/ui";
+import { Async, Badge, Button, Card, CardHeader, EmptyState, Field, PageHeader, SearchInput, inputCls } from "@/components/ui";
 import { problemsOf, statusTone } from "@/lib/builder";
 
 function RunBox({ def, onDone }) {
@@ -38,6 +38,7 @@ export default function BuilderHome() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [running, setRunning] = useState(null);
+  const [find, setFind] = useState("");
   const admin = can("policies:write");
 
   const create = async () => {
@@ -69,12 +70,12 @@ export default function BuilderHome() {
         </Card>
       )}
       <Card className="mb-4">
-        <CardHeader title="Your workflows" />
+        <CardHeader title="Your workflows" action={<SearchInput className="w-52" value={find} onChange={setFind} placeholder="Search workflows" label="Search workflows" />} />
         <Async state={defs} empty={Object.assign((d) => !d.items.length, { element: <EmptyState title="No workflows yet" hint={admin ? "Create one above, starting from a template if you like." : "An administrator can create workflows."} /> })}>
           {(d) => (
             <ul className="divide-y divide-slate-100">
-              {d.items.map((w) => (
-                <li key={w.key} className="p-4">
+              {d.items.filter((w) => !find.trim() || `${w.name} ${w.description || ""}`.toLowerCase().includes(find.trim().toLowerCase())).map((w) => (
+                <li key={w.key} className="p-4 transition-colors hover:bg-slate-50/60">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link href={`/builder/${w.id}`} className="font-medium text-forge-700 hover:underline">{w.name}</Link>
                     <Badge tone={statusTone(w.status)}>{w.status} · v{w.version}</Badge>
@@ -99,7 +100,7 @@ export default function BuilderHome() {
           {(list) => (
             <ul className="grid gap-3 p-4 sm:grid-cols-2">
               {list.map((t) => (
-                <li key={t.key} className="rounded-md p-3 ring-1 ring-inset ring-slate-200">
+                <li key={t.key} className="rounded-xl p-3.5 ring-1 ring-inset ring-slate-200 transition-all hover:-translate-y-0.5 hover:shadow-md">
                   <div className="font-medium text-slate-900">{t.name}</div>
                   <p className="mt-0.5 text-sm text-slate-600">{t.description}</p>
                   <div className="mt-1 text-xs text-slate-500">{t.steps} steps · {t.tests} test cases</div>

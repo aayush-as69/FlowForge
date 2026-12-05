@@ -330,3 +330,45 @@ export function ToastProvider({ children }) {
 export function useToast() {
   return useContext(ToastContext) || (() => {});
 }
+
+/** Pill-style filter group (single choice). `options` are [value, label] pairs or { value, label, count }. */
+export function Segmented({ options, value, onChange, label = "Filter" }) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1">
+      {options.map((o) => {
+        const [v, l, count] = Array.isArray(o) ? o : [o.value, o.label, o.count];
+        const on = value === v;
+        return (
+          <button key={String(v)} type="button" aria-pressed={on} onClick={() => onChange(v)}
+            className={cn("rounded-md px-2.5 py-1 text-xs font-medium transition-all duration-150", on ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200" : "text-slate-600 hover:text-slate-900")}>
+            {l}{count !== undefined && <span className="tnum ml-1.5 text-slate-400">{count}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const BAR = { blue: "bg-accent-500", green: "bg-emerald-500", amber: "bg-amber-500", red: "bg-red-500", slate: "bg-slate-400" };
+
+export function ProgressBar({ value, tone = "blue", label, className }) {
+  const pct = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+  return (
+    <div className={cn("h-1.5 overflow-hidden rounded-full bg-slate-200", className)} role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+      <div className={cn("h-full rounded-full transition-all duration-300", BAR[tone])} style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+/** Colour strip down the left edge of a row or card to show priority/severity at a glance. */
+export const SEVERITY_BAR = { high: "border-l-4 border-l-red-500", medium: "border-l-4 border-l-amber-400", low: "border-l-4 border-l-emerald-400", info: "border-l-4 border-l-accent-500", none: "border-l-4 border-l-transparent" };
+
+export const thCls = "px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500";
+
+/** Rounded square carrying a provider's initials: a neutral stand-in for a logo that needs no external image. */
+const MARK_TONES = ["from-sky-500 to-blue-600", "from-emerald-500 to-teal-600", "from-violet-500 to-indigo-600", "from-amber-500 to-orange-600", "from-rose-500 to-pink-600", "from-cyan-500 to-sky-600", "from-lime-500 to-green-600"];
+export function ProviderMark({ name = "", seed = 0, className }) {
+  const letters = name.replace(/[^A-Za-z ]/g, "").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase() || "?";
+  const tone = MARK_TONES[Math.abs([...String(seed || name)].reduce((a, c) => a + c.charCodeAt(0), 0)) % MARK_TONES.length];
+  return <span aria-hidden="true" className={cn("grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-sm font-bold text-white shadow-sm", tone, className)}>{letters}</span>;
+}
