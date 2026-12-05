@@ -1,9 +1,11 @@
+import { apiBase } from "@/lib/api-base";
+
 export const dynamic = "force-dynamic";
 
 async function pythonStatus() {
-  const port = process.env.FLOWFORGE_API_PORT || 8000;
+  const remote = !!process.env.FLOWFORGE_API_URL;
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/system/health`, { signal: AbortSignal.timeout(800) });
+    const res = await fetch(`${apiBase()}/api/system/health`, { signal: AbortSignal.timeout(remote ? 3000 : 800) });
     return res.ok ? "up" : "degraded";
   } catch {
     return "starting";

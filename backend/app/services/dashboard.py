@@ -16,7 +16,7 @@ def _seconds_between(db: Session, start, end):
     return func.extract("epoch", end - start)
 
 
-def completed_stats(db: Session, org_id: int) -> dict:
+def completed_stats(db: Session, org_id: int, *, percentile: bool = True) -> dict:
     """Totals, automation share and duration stats for completed workflows, computed by the database."""
     done = [Workflow.org_id == org_id, Workflow.status == "completed"]
     total = db.query(func.count(Workflow.id)).filter(*done).scalar() or 0
@@ -26,7 +26,7 @@ def completed_stats(db: Session, org_id: int) -> dict:
     timed = [*done, Workflow.started_at.isnot(None), Workflow.completed_at.isnot(None)]
     n, avg = db.query(func.count(Workflow.id), func.avg(secs)).filter(*timed).one()
     p95 = None
-    if n >= 5:  # the 95th percentile row, fetched with ORDER BY/OFFSET rather than loading every duration
+    if percentile and n >= 5:  # the 95th percentile row, fetched with ORDER BY/OFFSET rather than loading every duration
         p95 = db.query(secs).filter(*timed).order_by(secs).offset(int(n * 0.95) - 1).limit(1).scalar()
     return {"total": total, "automated": automated, "avg": round(float(avg), 1) if avg is not None else None,
             "p95": round(float(p95), 1) if p95 is not None else None}
@@ -47,7 +47,7 @@ def summary(db: Session, org_id: int) -> dict:
     open_exc = (db.query(WorkflowException).join(Workflow, Workflow.id == WorkflowException.workflow_id)
                 .filter(Workflow.org_id == org_id, WorkflowException.status.in_(OPEN_EXC)).count())
 
-    stats = completed_stats(db, org_id)
+    stats = completed_stats(db, org_id, percentile=False)  # the summary never shows p95, so skip its sort
     rate = round(stats["automated"] / stats["total"] * 100) if stats["total"] else 0
 
     day_counts: dict[str, int] = defaultdict(int)
@@ -102,11 +102,6 @@ def api_stats(db: Session, org_id: int) -> dict:
 
 
 def observability(db: Session, org_id: int, api_stats: dict) -> dict:
-    step_events = db.query(AuditEvent.action, AuditEvent.duration_ms).filter(
-        AuditEvent.org_id == org_id, AuditEvent.action.like("step.%"), AuditEvent.duration_ms.isnot(None)).all()
-    by_step: dict[str, list[int]] = defaultdict(list)
-    for action, ms in step_events:
-        by_step[action].append(ms)
     tool_rows = (db.query(AuditEvent.result, func.count())
                  .filter(AuditEvent.org_id == org_id, AuditEvent.action.like("tool.%")).group_by(AuditEvent.result).all())
     actors = db.query(AuditEvent.actor_type, func.count()).filter(AuditEvent.org_id == org_id).group_by(AuditEvent.actor_type).all()

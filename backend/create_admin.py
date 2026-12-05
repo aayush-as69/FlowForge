@@ -16,6 +16,7 @@ def main():
     org_name = os.environ.get("FLOWFORGE_ORG_NAME", "Your Organization").strip()
     if not email or "@" not in email: raise SystemExit("FLOWFORGE_ADMIN_EMAIL must be a valid email address.")
     if len(password) < 14: raise SystemExit("FLOWFORGE_ADMIN_PASSWORD must be at least 14 characters.")
+    if len(password.encode()) > 72: raise SystemExit("FLOWFORGE_ADMIN_PASSWORD must be at most 72 bytes (bcrypt limit).")
     db = SessionLocal()
     try:
         org = db.query(Organization).first()
@@ -24,7 +25,8 @@ def main():
             org.name = org_name
             db.commit()
         if db.query(User).filter(User.email == email).first():
-            raise SystemExit("That administrator email already exists; refusing to overwrite it.")
+            print(f"Administrator {email} already exists; leaving it unchanged.")
+            return
         db.add(User(org_id=org.id, email=email, name=name, role="admin", department="Administration", password_hash=hash_password(password)))
         db.commit()
         print(f"Created administrator {email} for organisation {org.name!r}.")

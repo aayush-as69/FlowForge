@@ -35,7 +35,7 @@ def test_upgrade_creates_the_schema_and_round_trips():
         conn = psycopg2.connect(url.replace("+psycopg2", ""))
         cur = conn.cursor()
         cur.execute("select version_num from flowforge.alembic_version")
-        assert cur.fetchone()[0].startswith("0005")
+        assert cur.fetchone()[0].startswith("0006")
         cur.execute("select column_default from information_schema.columns where table_schema='flowforge' and table_name='users' "
                     "and column_name='session_version'")
         assert cur.fetchone()[0] == "0"
@@ -46,6 +46,46 @@ def test_upgrade_creates_the_schema_and_round_trips():
         cur.execute("select version_num from flowforge.alembic_version")
         conn.rollback()
         assert _alembic(url, "upgrade", "head").returncode == 0
+        conn.close()
+    finally:
+        admin.cursor().execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        admin.close()
+
+
+def test_upgrade_from_an_older_revision_creates_missing_tables_and_indexes():
+    """A database that really is at 0003 lacks the reset-token table, session_version and the newer indexes.
+    The fresh-install test skips those branches, so recreate that state and upgrade through them."""
+    import psycopg2
+    from sqlalchemy.engine import make_url
+
+    base = make_url(TEST_URL)
+    name = f"ff_mig_{uuid.uuid4().hex[:8]}"
+    admin = psycopg2.connect(base.set(database="postgres").render_as_string(hide_password=False).replace("+psycopg2", ""))
+    admin.autocommit = True
+    admin.cursor().execute(f'CREATE DATABASE "{name}"')
+    url = base.set(database=name).render_as_string(hide_password=False)
+    try:
+        assert _alembic(url, "upgrade", "0003_workflow_definitions").returncode == 0
+        conn = psycopg2.connect(url.replace("+psycopg2", ""))
+        conn.autocommit = True
+        cur = conn.cursor()
+        for stmt in ("DROP TABLE IF EXISTS flowforge.password_reset_tokens",
+                     "ALTER TABLE flowforge.users DROP COLUMN IF EXISTS session_version",
+                     "DROP INDEX IF EXISTS flowforge.uq_workflows_request_id",
+                     "DROP INDEX IF EXISTS flowforge.ix_workflows_org_status_created",
+                     "DROP INDEX IF EXISTS flowforge.ix_audit_events_org_ts",
+                     "DROP INDEX IF EXISTS flowforge.ix_audit_events_org_action"):
+            cur.execute(stmt)
+        up = _alembic(url, "upgrade", "head")
+        assert up.returncode == 0, up.stderr[-800:]
+        cur.execute("select count(*) from information_schema.tables where table_schema='flowforge' and table_name='password_reset_tokens'")
+        assert cur.fetchone()[0] == 1
+        cur.execute("select count(*) from information_schema.table_constraints where table_schema='flowforge' "
+                    "and table_name='password_reset_tokens' and constraint_type='FOREIGN KEY'")
+        assert cur.fetchone()[0] == 1
+        cur.execute("select count(*) from pg_indexes where schemaname='flowforge' and indexname in "
+                    "('uq_workflows_request_id','ix_workflows_org_status_created','ix_audit_events_org_ts','ix_audit_events_org_action')")
+        assert cur.fetchone()[0] == 4
         conn.close()
     finally:
         admin.cursor().execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')

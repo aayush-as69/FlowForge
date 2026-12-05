@@ -52,7 +52,9 @@ Run `python scripts/make_release.py` to build a source zip. It refuses to run wi
 - Next.js sends a CSP, `X-Frame-Options: DENY`, `nosniff`, a referrer policy and (in production) HSTS. Adjust `next.config.mjs` if you embed third-party scripts.
 - `/api/docs` and `/api/openapi.json` are disabled when `APP_ENV=production`.
 - API metrics are stored only for authenticated requests on matched routes and are purged periodically.
-- There is no general API rate limit beyond login throttling; set one at your reverse proxy.
+- Beyond login throttling and the password-reset limits (`FORGOT_IP_LIMIT`, `FORGOT_GLOBAL_LIMIT`), only a per-user in-process limit exists. Set a per-IP limit at your reverse proxy or CDN, especially for `/api/auth/forgot`.
+- Request text is sent to the configured `LLM_BASE_URL` for extraction when `LLM_API_KEY` is set, and market research queries go to Olostep when `OLOSTEP_API_KEY` is set. Both can contain requester names and purchase details: review those providers' retention terms, or leave the keys unset to keep everything in-process (rule-based extraction, simulated research).
+- The first-admin step in `scripts/render-start.sh` now fails the deploy on a real error (bad email or password, database unreachable) instead of starting with no administrator; an administrator that already exists is left alone.
 
 ## Tests
 Backend: `cd backend && python -m pytest tests -q` (SQLite) or with `TEST_DATABASE_URL=postgresql://...` (Postgres, also run in CI). Install `backend/requirements-dev.txt` for the test dependencies. Frontend: `npm test` (unit and component tests on Node's built-in runner with jsdom and Testing Library).

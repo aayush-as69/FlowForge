@@ -25,6 +25,13 @@ class ResetIn(BaseModel):
     token: str = Field(min_length=20, max_length=200)
     password: str = Field(min_length=14, max_length=200)
 
+    @field_validator("password")
+    @classmethod
+    def _fits_bcrypt(cls, v: str) -> str:
+        if len(v.encode()) > 72:  # bcrypt's limit is in bytes, so multi-byte characters count more than once
+            raise ValueError("Password must be at most 72 bytes (about 72 ASCII characters; fewer if it uses accented or non-Latin characters).")
+        return v
+
 
 class RequestFields(BaseModel):
     item: str | None = Field(default=None, max_length=300)
@@ -33,7 +40,7 @@ class RequestFields(BaseModel):
     purpose: str | None = Field(default=None, max_length=300)
     required_date: date | None = None
     required_date_text: str | None = Field(default=None, max_length=100)
-    budget: int | None = Field(default=None, ge=0, le=1_000_000_000)
+    budget: int | None = Field(default=None, ge=1, le=1_000_000_000)  # 0 is not a budget: execution treats it as missing
     requirements: str | None = Field(default=None, max_length=2000)
     requester_name: str | None = Field(default=None, max_length=200)
 
@@ -95,7 +102,7 @@ class WhatIfPurchase(BaseModel):
     amount: int = Field(..., ge=0, le=100_000_000)
     category: str = Field(..., min_length=1, max_length=50)
     quantity: int = Field(1, ge=1, le=1000)
-    budget: int | None = Field(None, ge=0, le=100_000_000)
+    budget: int | None = Field(None, ge=1, le=100_000_000)
     vendor_approved: bool = True
     price_delta_pct: float | None = Field(None, ge=-100, le=1000)
     vendors_compared: int = Field(3, ge=0, le=50)

@@ -43,11 +43,22 @@ def role_at_least(role: str, required: str) -> bool:
     return ROLE_RANK.get(role, -1) >= ROLE_RANK.get(required, 99)
 
 
+BCRYPT_MAX_BYTES = 72  # bcrypt ignores or rejects anything longer, so refuse it up front rather than fail in the hasher
+
+
+def password_too_long(password: str) -> bool:
+    return len(password.encode()) > BCRYPT_MAX_BYTES
+
+
 def hash_password(password: str) -> str:
+    if password_too_long(password):
+        raise ValueError(f"Password is longer than {BCRYPT_MAX_BYTES} bytes")
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=settings.bcrypt_rounds)).decode()
 
 
 def verify_password(password: str, hashed: str) -> bool:
+    if password_too_long(password):
+        return False
     try:
         return bcrypt.checkpw(password.encode(), hashed.encode())
     except ValueError:
@@ -174,6 +185,22 @@ def record_ip_failure(db: Session, ip: str, window: int = 300) -> None:
         row.window_started_at = utcnow()
     row.attempts += 1
     db.commit()
+
+
+def count_hit(db: Session, key: str, limit: int, window: int) -> None:
+    """Count one call in a database-backed fixed window and refuse with 429 once ``limit`` is passed.
+
+    Used for anonymous endpoints that cost something per call (sending mail). It lives in the database so every worker
+    shares one count; an edge/proxy limit in front of the app is still advisable."""
+    row = _bucket(db, key)
+    if not _in_window(row, window):
+        row.attempts = 0
+        row.window_started_at = utcnow()
+    row.attempts += 1
+    db.commit()
+    if row.attempts > limit:
+        raise HTTPException(status_code=429, detail="Too many requests. Please try again later.",
+                            headers={"Retry-After": str(window)})
 
 
 _rate_lock = threading.Lock()

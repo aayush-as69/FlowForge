@@ -141,7 +141,9 @@ def test_unrecoverable_exception_fails_and_operator_retry_resumes(db, users):
     engine.run(db, wf.id)
     db.refresh(wf)
     exc = db.query(WorkflowException).filter_by(workflow_id=wf.id).one()
-    assert wf.status == "failed" and exc.status == "failed" and not exc.recoverable and "boom" in wf.error
+    assert wf.status == "failed" and exc.status == "failed" and not exc.recoverable
+    # the raw message stays out of anything tenant users can read; it goes to the server log with a reference
+    assert "boom" not in wf.error and "reference" in wf.error
     engine.retry_failed(db, wf, "Aarav")
     engine.run(db, wf.id)
     db.refresh(wf)

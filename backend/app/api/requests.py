@@ -1,4 +1,5 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.api import serializers as ser
@@ -91,7 +92,17 @@ def execute(rid: int, bg: BackgroundTasks, db: Session = Depends(get_db), user=D
     missing = svc.missing_fields(req)
     if missing:
         raise HTTPException(422, f"Please complete the missing information before execution: {', '.join(missing)}.")
-    wf = svc.start_workflow(db, req, user)
+    try:
+        svc.claim_for_execution(db, req)
+    except svc.AlreadyExecuting:
+        raise HTTPException(409, "This request has already been executed.") from None
+    try:
+        wf = svc.start_workflow(db, req, user)
+    except Exception:
+        db.rollback()  # let the person try again rather than leaving the request stuck as 'executing' with no workflow
+        db.execute(update(Request).where(Request.id == req.id, Request.status == "executing").values(status="extracted"))
+        db.commit()
+        raise
     bg.add_task(runner.submit, wf.id)
     return {"workflow_id": wf.id, "ref": ser.wf_ref(wf.id)}
 

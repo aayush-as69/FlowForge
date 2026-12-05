@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.agents import extraction
@@ -84,3 +85,20 @@ def start_workflow(db: Session, req: Request, user: User, *, is_demo: bool = Fal
     req.status = "executing"
     db.commit()
     return wf
+
+
+class AlreadyExecuting(Exception):
+    pass
+
+
+def claim_for_execution(db: Session, req: Request) -> None:
+    """Move the request from 'extracted' to 'executing' in one conditional UPDATE.
+
+    Two simultaneous execute calls can both read status 'extracted'; only one UPDATE can match, so exactly one caller
+    gets to create the workflow. Raises AlreadyExecuting for the other."""
+    claimed = db.execute(update(Request).where(Request.id == req.id, Request.status == "extracted")
+                         .values(status="executing").execution_options(synchronize_session=False))
+    db.commit()
+    if claimed.rowcount != 1:
+        raise AlreadyExecuting()
+    db.refresh(req)

@@ -50,7 +50,7 @@ function Logo({ collapsed }) {
 }
 
 function Shell({ children }) {
-  const { user, loading, error, can, logout, isDemo, demoEnabled, demoRoles, switchDemoRole } = useAuth();
+  const { user, loading, error, can, logout, isDemo, demoEnabled, demoRoles, switchDemoRole, orgName } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const [switchError, setSwitchError] = useState(null);
@@ -61,6 +61,8 @@ function Shell({ children }) {
   const [closed, setClosed] = useState(() => (typeof window !== "undefined" && store("ff.nav.closed")) || {});
   const summary = useApi(user ? "/dashboard/summary" : null, { interval: 6000 });
   const m = summary.data?.metrics;
+  const systems = summary.data?.integrations || [];
+  const unhealthy = systems.filter((i) => i.status !== "connected").length;
 
   const toggleCollapsed = () => setCollapsed((c) => { store("ff.nav.collapsed", !c); return !c; });
   const toggleGroup = (k) => setClosed((c) => { const n = { ...c, [k]: !c[k] }; store("ff.nav.closed", n); return n; });
@@ -138,7 +140,7 @@ function Shell({ children }) {
         </div>
         {nav}
         <div className="border-t border-white/10 p-2">
-          <div className={cn("flex items-center gap-2 px-2 py-1.5 text-xs text-slate-400", mini && "justify-center px-0")}><Dot tone="green" pulse />{!mini && "All systems operational"}</div>
+          {summary.data && <div className={cn("flex items-center gap-2 px-2 py-1.5 text-xs text-slate-400", mini && "justify-center px-0")} title={unhealthy ? `${unhealthy} of ${systems.length} systems need attention` : "All systems operational"}><Dot tone={unhealthy ? "amber" : "green"} pulse={!unhealthy} />{!mini && (unhealthy ? `${unhealthy} of ${systems.length} systems need attention` : "All systems operational")}</div>}
           <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             className={cn("mt-1 hidden w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-slate-400 hover:bg-white/5 hover:text-slate-100 lg:flex", collapsed && "justify-center px-0")}>
             {collapsed ? <ChevronsRight className="size-4" /> : <><ChevronsLeft className="size-4" />Collapse</>}
@@ -151,8 +153,8 @@ function Shell({ children }) {
           <div className="flex min-w-0 items-center gap-3">
             <button type="button" className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="Open navigation" onClick={() => setOpen(true)}><MenuIcon className="size-5" /></button>
             <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
-              <span className="hidden text-slate-500 sm:inline">Meridian Industries</span>
-              {current && <><span className="hidden text-slate-300 sm:inline">/</span><span className="truncate font-medium text-slate-900">{current.label}</span></>}
+              {orgName && <span className="hidden text-slate-500 sm:inline">{orgName}</span>}
+              {current && <>{orgName && <span className="hidden text-slate-300 sm:inline">/</span>}<span className="truncate font-medium text-slate-900">{current.label}</span></>}
             </nav>
           </div>
           <div className="flex items-center gap-2">

@@ -8,7 +8,7 @@ export const useAuth = () => useContext(AuthCtx);
 
 export default function AuthProvider({ children }) {
   const router = useRouter();
-  const [state, setState] = useState({ loading: true, user: null, permissions: [], isDemo: false, demoEnabled: false, demoRoles: [], error: null });
+  const [state, setState] = useState({ loading: true, user: null, permissions: [], isDemo: false, demoEnabled: false, demoRoles: [], orgName: null, apiDocs: false, error: null });
 
   const refresh = useCallback(async () => {
     try {
@@ -17,7 +17,7 @@ export default function AuthProvider({ children }) {
         api("/auth/demo-roles").catch(() => ({ enabled: false, roles: [] })),
       ]);
       setState({ loading: false, user: me.user, permissions: me.permissions, isDemo: me.demo === true,
-        demoEnabled: demoConfig.enabled === true, demoRoles: demoConfig.roles || [], error: null });
+        demoEnabled: demoConfig.enabled === true, demoRoles: demoConfig.roles || [], orgName: me.org_name || null, apiDocs: !!me.api_docs, error: null });
     } catch (e) {
       if (e.status === 401) router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
       else setState((s) => ({ ...s, loading: false, error: e }));
