@@ -19,5 +19,5 @@ test("dayChange returns null instead of inventing a number", () => {
 
 test("csvOf quotes cells and defuses spreadsheet formulas", () => {
   const out = csvOf([["a", 'say "hi"'], ["=SUM(A1)", null]]);
-  assert.equal(out, '"a","say ""hi"""\r\n"'=SUM(A1)",""');
+  assert.equal(out, `"a","say ""hi"""\r\n"'=SUM(A1)",""`);
 });
