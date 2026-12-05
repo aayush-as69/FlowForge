@@ -39,3 +39,10 @@ export function duration(ms) {
 }
 
 export const titleCase = (s) => (s || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+/** Day-over-day change in completions from a throughput series, or null when the earlier day had none (nothing real to compare). */
+export function dayChange(series) {
+  if (!Array.isArray(series) || series.length < 2) return null;
+  const today = series[series.length - 1].completed, before = series[series.length - 2].completed;
+  return before > 0 ? ((today - before) / before) * 100 : null;
+}
