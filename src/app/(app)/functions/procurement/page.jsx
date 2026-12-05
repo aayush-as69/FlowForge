@@ -55,7 +55,7 @@ function Review({ req, onExecuted }) {
           <Field label="Request type / category" error={!draft.category && "Required"}><select className={inputCls} value={draft.category} onChange={set("category")}><option value="">Select…</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></Field>
           <Field label="Item"><input className={inputCls} value={draft.item} onChange={set("item")} /></Field>
           <Field label="Quantity" error={!draft.quantity && "Required"}><input className={inputCls} type="number" min="1" max="1000" value={draft.quantity} onChange={set("quantity")} /></Field>
-          <Field label={`Budget (INR)${draft.budget ? ` — ${inr(Number(draft.budget))}` : ""}`} error={!draft.budget && "Required"}><input className={inputCls} type="number" min="0" value={draft.budget} onChange={set("budget")} /></Field>
+          <Field label={`Budget (INR)${draft.budget ? ` — ${inr(Number(draft.budget))}` : ""}`} error={!draft.budget && "Required"}><input className={inputCls} type="number" min="1" value={draft.budget} onChange={set("budget")} /></Field>
           <Field label={`Required date${req.required_date_text ? ` (“${req.required_date_text}”)` : ""}`}><input className={inputCls} type="date" value={draft.required_date} onChange={set("required_date")} /></Field>
           <Field label="Purpose"><input className={inputCls} value={draft.purpose} onChange={set("purpose")} /></Field>
           <div className="sm:col-span-2"><Field label="Additional requirements"><input className={inputCls} value={draft.requirements} onChange={set("requirements")} /></Field></div>
@@ -74,7 +74,7 @@ function Review({ req, onExecuted }) {
 
 export default function Procurement() {
   const router = useRouter();
-  const { can } = useAuth();
+  const { can, apiDocs } = useAuth();
   const [tab, setTab] = useState("text");
   const [text, setText] = useState(EXAMPLE);
   const [email, setEmail] = useState({ from: "Ananya Rao <ananya.rao@meridian.example>", subject: "Laptop for new joiner", body: "Hi team,\n\nPlease arrange a laptop (16GB RAM) for a new employee joining next Monday.\nBudget is ₹1,00,000.\n\nThanks" });
@@ -127,7 +127,7 @@ export default function Procurement() {
                       <Field label="Purpose"><input className={inputCls} value={form.purpose} onChange={(e) => setForm({ ...form, purpose: e.target.value })} /></Field>
                       <Field label="Quantity"><input className={inputCls} type="number" min="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></Field>
                       <Field label="Required date" hint="e.g. next Monday, 12 Dec, in 5 days"><input className={inputCls} value={form.required_date_text} onChange={(e) => setForm({ ...form, required_date_text: e.target.value })} /></Field>
-                      <Field label="Budget (INR)"><input className={inputCls} type="number" min="0" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} /></Field>
+                      <Field label="Budget (INR)"><input className={inputCls} type="number" min="1" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} /></Field>
                       <Field label="Additional requirements"><input className={inputCls} value={form.requirements} onChange={(e) => setForm({ ...form, requirements: e.target.value })} /></Field>
                     </div>
                   )}
@@ -136,7 +136,7 @@ export default function Procurement() {
                       <Field label="Request text sent by your system"><textarea className={cn(inputCls, "h-20 py-2")} value={text} onChange={(e) => setText(e.target.value)} /></Field>
                       <div className="text-xs font-medium text-slate-600">Equivalent call — <code className="font-mono">POST /api/requests</code> (cookie session or Bearer token):</div>
                       <pre className="overflow-x-auto rounded-md bg-ink-900 p-3 font-mono text-[11px] leading-relaxed text-slate-200">{curl}</pre>
-                      <p className="text-xs text-slate-500">Interactive API docs: <a className="text-accent-600 underline" href="/api/docs" target="_blank">/api/docs</a></p>
+                      {apiDocs && <p className="text-xs text-slate-500">Interactive API docs: <a className="text-accent-600 underline" href="/api/docs" target="_blank">/api/docs</a></p>}
                     </div>
                   )}
                   <Button variant="primary" loading={busy} onClick={understand}>Understand request →</Button>
