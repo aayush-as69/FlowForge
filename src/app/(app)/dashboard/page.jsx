@@ -1,10 +1,10 @@
 "use client";
-import { Activity, CheckCheck, CircleCheckBig, Inbox, Plus, ScrollText, TriangleAlert, Workflow, Zap } from "lucide-react";
+import { Activity, Bot, CheckCheck, CircleCheckBig, CircleX, Clock, Database, Gauge, Globe, Inbox, Plug, Plus, RefreshCw, ScrollText, ServerCrash, ShieldAlert, TriangleAlert, UserCheck, Wrench, Workflow, Zap } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useApi } from "@/lib/hooks";
 import { useAuth } from "@/components/AuthProvider";
-import { Async, Badge, Button, Card, CardHeader, Dot, EmptyState, PageHeader, Stat, StatusBadge, cn } from "@/components/ui";
+import { Async, Badge, Button, Card, CardHeader, EmptyState, PageHeader, Stat, StatusBadge, cn } from "@/components/ui";
 import { dayChange, fmtDateTime, relTime, titleCase } from "@/lib/format";
 import { humanAction } from "@/components/AuditTimeline";
 
@@ -33,6 +33,17 @@ function Throughput({ series }) {
   );
 }
 
+/** One column of labelled numbers; each term leads with an icon so rows can be told apart at a glance. */
+function ObsGroup({ title, rows }) {
+  return (
+    <div><div className="text-[11px] font-semibold uppercase text-slate-500">{title}</div>
+      <dl className="mt-2 space-y-1.5 text-sm">{rows.map(([Icon, label, value, tone]) => (
+        <div key={label} className="flex items-center justify-between gap-2"><dt className="flex items-center gap-2 text-slate-500"><Icon aria-hidden="true" className={cn("size-3.5 shrink-0", tone || "text-slate-400")} strokeWidth={1.75} />{label}</dt><dd className="tnum">{value}</dd></div>
+      ))}</dl>
+    </div>
+  );
+}
+
 function Observability() {
   const state = useApi("/dashboard/observability", { interval: 15000 });
   return (
@@ -41,10 +52,21 @@ function Observability() {
       <Async state={state} skeletonRows={3}>
         {(o) => (
           <div className="grid gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-4 [&>div]:bg-white [&>div]:p-4">
-            <div><div className="text-[11px] font-semibold uppercase text-slate-500">Workflow execution</div><dl className="mt-2 space-y-1 text-sm"><div className="flex justify-between"><dt className="text-slate-500">Completed</dt><dd className="tnum">{o.workflow_execution.completed}</dd></div><div className="flex justify-between"><dt className="text-slate-500">Failed</dt><dd className="tnum">{o.workflow_execution.failed}</dd></div><div className="flex justify-between"><dt className="text-slate-500">Avg engine time</dt><dd className="tnum">{o.workflow_execution.avg_duration_s ?? "—"}s</dd></div></dl></div>
-            <div><div className="text-[11px] font-semibold uppercase text-slate-500">Agent & tool actions</div><dl className="mt-2 space-y-1 text-sm">{Object.entries(o.agent_actions).map(([k, v]) => <div key={k} className="flex justify-between"><dt className="text-slate-500">{titleCase(k)} events</dt><dd className="tnum">{v}</dd></div>)}<div className="flex justify-between"><dt className="text-slate-500">Tool failures</dt><dd className="tnum">{(o.tool_calls.error || 0) + (o.tool_calls.blocked || 0)}</dd></div></dl></div>
-            <div><div className="text-[11px] font-semibold uppercase text-slate-500">Exceptions & humans</div><dl className="mt-2 space-y-1 text-sm"><div className="flex justify-between"><dt className="text-slate-500">Exceptions</dt><dd className="tnum">{o.exceptions.total}</dd></div><div className="flex justify-between"><dt className="text-slate-500">Auto-retries</dt><dd className="tnum">{o.exceptions.retries}</dd></div><div className="flex justify-between"><dt className="text-slate-500">Human decisions</dt><dd className="tnum">{o.human_interventions}</dd></div></dl></div>
-            <div><div className="text-[11px] font-semibold uppercase text-slate-500">API (since start)</div><dl className="mt-2 space-y-1 text-sm"><div className="flex justify-between"><dt className="text-slate-500">Requests</dt><dd className="tnum">{o.api.requests}</dd></div><div className="flex justify-between"><dt className="text-slate-500">p50 / p95</dt><dd className="tnum">{o.api.p50_ms ?? "—"} / {o.api.p95_ms ?? "—"} ms</dd></div><div className="flex justify-between"><dt className="text-slate-500">4xx / 5xx</dt><dd className="tnum">{o.api.errors_4xx} / {o.api.errors_5xx}</dd></div></dl></div>
+            <ObsGroup title="Workflow execution" rows={[
+              [CircleCheckBig, "Completed", o.workflow_execution.completed, "text-emerald-600"],
+              [CircleX, "Failed", o.workflow_execution.failed, "text-red-500"],
+              [Clock, "Avg engine time", `${o.workflow_execution.avg_duration_s ?? "—"}s`]]} />
+            <ObsGroup title="Agent & tool actions" rows={[
+              ...Object.entries(o.agent_actions).map(([k, v]) => [k === "ai" ? Bot : k === "tool" ? Wrench : Gauge, `${titleCase(k)} events`, v]),
+              [ServerCrash, "Tool failures", (o.tool_calls.error || 0) + (o.tool_calls.blocked || 0), "text-red-500"]]} />
+            <ObsGroup title="Exceptions & humans" rows={[
+              [ShieldAlert, "Exceptions", o.exceptions.total, "text-amber-600"],
+              [RefreshCw, "Auto-retries", o.exceptions.retries],
+              [UserCheck, "Human decisions", o.human_interventions]]} />
+            <ObsGroup title="API (since start)" rows={[
+              [Globe, "Requests", o.api.requests],
+              [Gauge, "p50 / p95", `${o.api.p50_ms ?? "—"} / ${o.api.p95_ms ?? "—"} ms`],
+              [Database, "4xx / 5xx", `${o.api.errors_4xx} / ${o.api.errors_5xx}`]]} />
           </div>
         )}
       </Async>
@@ -114,7 +136,7 @@ export default function Dashboard() {
                   <Throughput series={d.throughput} />
                   <div className="border-t border-slate-100 px-4 py-3">
                     <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Connected systems</div>
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">{d.integrations.map((i) => <Link key={i.key} href="/integrations" className="flex items-center gap-1.5 text-xs text-slate-700 transition-colors hover:text-accent-700"><Dot tone={i.status === "connected" ? "green" : i.status === "degraded" ? "amber" : "red"} />{i.name}</Link>)}</div>
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">{d.integrations.map((i) => <Link key={i.key} href="/integrations" className="flex items-center gap-1.5 text-xs text-slate-700 transition-colors hover:text-accent-700"><Plug aria-hidden="true" className={cn("size-3.5 shrink-0", i.status === "connected" ? "text-emerald-500" : i.status === "degraded" ? "text-amber-500" : "text-red-500")} strokeWidth={1.75} />{i.name}</Link>)}</div>
                   </div>
                 </Card>
               </div>
