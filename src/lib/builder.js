@@ -39,6 +39,15 @@ export function moveStep(steps, index, dir) {
   return next;
 }
 
+/** Move the step at `from` so it ends up at index `to` (used when a node is dragged several places on the canvas). */
+export function reorderStep(steps, from, to) {
+  if (from === to || from < 0 || from >= steps.length) return steps;
+  const next = steps.slice();
+  const [item] = next.splice(from, 1);
+  next.splice(Math.max(0, Math.min(to, next.length)), 0, item);
+  return next;
+}
+
 export const removeStep = (steps, index) => steps.filter((_, i) => i !== index);
 export const patchStep = (steps, index, patch) => steps.map((s, i) => (i === index ? { ...s, ...patch } : s));
 

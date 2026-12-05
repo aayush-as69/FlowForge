@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dayChange } from "./format.js";
+import { csvOf, dayChange } from "./format.js";
 
 const series = (...counts) => counts.map((completed, i) => ({ date: `2026-12-0${i + 1}`, completed }));
 
@@ -15,4 +15,9 @@ test("dayChange returns null instead of inventing a number", () => {
   assert.equal(dayChange(series(5)), null);
   assert.equal(dayChange([]), null);
   assert.equal(dayChange(undefined), null);
+});
+
+test("csvOf quotes cells and defuses spreadsheet formulas", () => {
+  const out = csvOf([["a", 'say "hi"'], ["=SUM(A1)", null]]);
+  assert.equal(out, '"a","say ""hi"""\r\n"'=SUM(A1)",""');
 });

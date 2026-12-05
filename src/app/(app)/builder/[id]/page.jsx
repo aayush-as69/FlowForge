@@ -5,10 +5,11 @@ import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useAuth } from "@/components/AuthProvider";
-import { Async, Badge, Button, Card, CardHeader, Field, PageHeader, inputCls } from "@/components/ui";
+import FlowCanvas, { outcomeOf } from "@/components/FlowCanvas";
+import { Async, Badge, Button, Card, CardHeader, Field, PageHeader, cn, inputCls } from "@/components/ui";
 import {
   FIELDS, OUTCOMES, ROLES, STEP_TYPES, describeStep, moveStep, newStep, newTestCase, opsFor, patchCondition, patchStep,
-  problemsOf, removeStep, statusTone,
+  problemsOf, removeStep, reorderStep, statusTone,
 } from "@/lib/builder";
 
 const sel = `${inputCls} pr-7`;
@@ -25,9 +26,9 @@ function ConditionRow({ c, onChange, onRemove, disabled }) {
   );
 }
 
-function StepCard({ step, index, count, onPatch, onMove, onRemove, disabled }) {
+function StepCard({ step, index, count, onPatch, onMove, onRemove, disabled, selected, onSelect }) {
   return (
-    <li className="rounded-md p-3 ring-1 ring-inset ring-slate-200">
+    <li className={cn("rounded-lg p-3 ring-1 ring-inset transition-shadow", selected ? "bg-accent-50/40 ring-2 ring-accent-500" : "ring-slate-200 hover:ring-slate-300")} onFocusCapture={onSelect} onClick={onSelect}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="grid size-6 place-items-center rounded-full bg-slate-100 text-xs font-medium text-slate-600">{index + 1}</span>
         <Badge tone="slate">{STEP_TYPES[step.type]?.label || step.type}</Badge>
@@ -41,7 +42,7 @@ function StepCard({ step, index, count, onPatch, onMove, onRemove, disabled }) {
         )}
       </div>
       <p className="mt-1.5 text-xs text-slate-500">{disabled ? describeStep(step) : STEP_TYPES[step.type]?.hint}</p>
-      {!disabled && step.type === "rule" && (
+      {!disabled && selected && step.type === "rule" && (
         <div className="mt-3 space-y-2">
           {step.conditions.map((c, ci) => (
             <ConditionRow key={ci} c={c} disabled={disabled}
@@ -59,13 +60,13 @@ function StepCard({ step, index, count, onPatch, onMove, onRemove, disabled }) {
           </div>
         </div>
       )}
-      {!disabled && step.type === "approval" && (
+      {!disabled && selected && step.type === "approval" && (
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           <Field label="Who must approve"><select className={sel} value={step.role} onChange={(e) => onPatch({ role: e.target.value })}>{ROLES.map((r) => <option key={r}>{r}</option>)}</select></Field>
           <Field label="When"><select className={sel} value={step.when || "always"} onChange={(e) => onPatch({ when: e.target.value })}><option value="always">Always</option><option value="flagged">Only if a rule flagged the case</option></select></Field>
         </div>
       )}
-      {!disabled && step.type === "notify" && (
+      {!disabled && selected && step.type === "notify" && (
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           <Field label="Send by">
             <select className={sel} value={step.channel || "log"} onChange={(e) => onPatch(e.target.value === "email" ? { channel: "email", to: step.to || "requester" } : { channel: "log", to: undefined, subject: undefined })}>
@@ -99,15 +100,18 @@ function Problems({ items }) {
   );
 }
 
-function TryIt({ steps }) {
+function TryIt({ steps, onOutcomes }) {
   const [text, setText] = useState("Need 20 monitors for engineering, budget 80000");
   const [res, setRes] = useState(null);
   const [problems, setProblems] = useState(null);
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true); setProblems(null);
-    try { setRes(await api("/builder/test", { method: "POST", body: { spec: { steps }, text } })); }
-    catch (e) { setRes(null); setProblems(problemsOf(e)); }
+    try {
+      const r = await api("/builder/test", { method: "POST", body: { spec: { steps }, text } });
+      setRes(r);
+      onOutcomes?.(Object.fromEntries((r.trace || []).map((t) => [t.id, outcomeOf(t.result)])));
+    } catch (e) { setRes(null); onOutcomes?.({}); setProblems(problemsOf(e)); }
     finally { setBusy(false); }
   };
   return (
@@ -175,8 +179,10 @@ function Editor({ def, reload }) {
   const [results, setResults] = useState(null);
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [selectedId, setSelectedId] = useState(def.spec.steps[0]?.id ?? null);
+  const [outcomes, setOutcomes] = useState({});
   const editable = can("policies:write") && def.status === "draft";
-  const change = (patch) => { setDraft((d) => ({ ...d, ...patch })); setDirty(true); setNotice(null); };
+  const change = (patch) => { setDraft((d) => ({ ...d, ...patch })); setDirty(true); setNotice(null); setOutcomes({}); };
 
   const act = async (label, fn) => {
     setBusy(label); setProblems(null); setNotice(null);
@@ -189,7 +195,8 @@ function Editor({ def, reload }) {
   const runTests = () => act("tests", async () => { setResults(await api(`/builder/definitions/${def.id}/tests/run`, { method: "POST" })); });
   const publish = () => act("publish", async () => { await api(`/builder/definitions/${def.id}/publish`, { method: "POST" }); setNotice("Published."); reload(); });
   const version = () => act("version", async () => { const v = await api(`/builder/definitions/${def.id}/new-version`, { method: "POST" }); router.push(`/builder/${v.id}`); });
-  const addStep = (type) => change({ steps: [...draft.steps, newStep(type, draft.steps)] });
+  const addStep = (type) => { const step = newStep(type, draft.steps); change({ steps: [...draft.steps, step] }); setSelectedId(step.id); };
+  const reorder = (from, to) => change({ steps: reorderStep(draft.steps, from, to) });
 
   return (
     <>
@@ -205,37 +212,47 @@ function Editor({ def, reload }) {
       {notice && <p role="status" className="mb-3 text-sm text-green-700">{notice}</p>}
       {results && <p role="status" className="mb-3 text-sm text-slate-700">Tests: {results.passed} of {results.total} passing{results.failed ? ` · ${results.failed} failing` : ""}.</p>}
       {editable && dirty && <p className="mb-3 text-xs text-slate-500">You have unsaved changes. Save before running tests or publishing.</p>}
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <div className="space-y-4">
-          <Card>
-            <CardHeader title="Steps" subtitle="Steps run top to bottom. A person is only asked when a step says so." />
-            <div className="space-y-3 p-4">
-              {editable && (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <Field label="Name"><input className={inputCls} value={draft.name} onChange={(e) => change({ name: e.target.value })} /></Field>
-                  <Field label="Description"><input className={inputCls} value={draft.description} onChange={(e) => change({ description: e.target.value })} /></Field>
-                </div>
-              )}
-              <ol className="space-y-3">
-                {draft.steps.map((s, i) => (
-                  <StepCard key={s.id} step={s} index={i} count={draft.steps.length} disabled={!editable}
-                    onPatch={(p) => change({ steps: patchStep(draft.steps, i, p) })}
-                    onMove={(d) => change({ steps: moveStep(draft.steps, i, d) })}
-                    onRemove={() => change({ steps: removeStep(draft.steps, i) })} />
-                ))}
-              </ol>
-              {editable && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {["rule", "approval", "notify"].map((t) => <Button key={t} size="sm" onClick={() => addStep(t)}>+ {STEP_TYPES[t].label}</Button>)}
-                </div>
-              )}
-            </div>
-          </Card>
-          <CaseEditor cases={draft.tests} results={results} disabled={!editable} onChange={(tests) => change({ tests })} />
-        </div>
-        <div className="space-y-4">
-          <TryIt steps={draft.steps} />
-        </div>
+      <div className="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
+        <Card className="self-start">
+          <CardHeader title="Workflow canvas" subtitle={editable ? "Drag a step sideways to reorder it. Drag the background to pan; use the controls to zoom." : "Read-only view of this version."}
+            action={editable && (
+              <div className="flex flex-wrap justify-end gap-1.5" role="group" aria-label="Add a step">
+                {["rule", "approval", "notify"].map((t) => <Button key={t} size="sm" onClick={() => addStep(t)}>+ {STEP_TYPES[t].label}</Button>)}
+              </div>
+            )} />
+          <div className="p-3">
+            <FlowCanvas steps={draft.steps} selectedId={selectedId} onSelect={setSelectedId} onReorder={reorder} outcomes={outcomes} readOnly={!editable} />
+            {Object.keys(outcomes).length > 0 && (
+              <p className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">Last dry run:
+                <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-emerald-400" />passed</span>
+                <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-amber-400" />flagged for approval</span>
+                <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-red-400" />blocked</span></p>
+            )}
+          </div>
+        </Card>
+        <Card className="self-start">
+          <CardHeader title="Steps & configuration" subtitle="Select a step on the canvas or here to configure it. Steps run top to bottom; a person is only asked when a step says so." />
+          <div className="space-y-3 p-4">
+            {editable && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Field label="Name"><input className={inputCls} value={draft.name} onChange={(e) => change({ name: e.target.value })} /></Field>
+                <Field label="Description"><input className={inputCls} value={draft.description} onChange={(e) => change({ description: e.target.value })} /></Field>
+              </div>
+            )}
+            <ol className="space-y-3">
+              {draft.steps.map((s, i) => (
+                <StepCard key={s.id} step={s} index={i} count={draft.steps.length} disabled={!editable} selected={s.id === selectedId} onSelect={() => setSelectedId(s.id)}
+                  onPatch={(p) => change({ steps: patchStep(draft.steps, i, p) })}
+                  onMove={(d) => change({ steps: moveStep(draft.steps, i, d) })}
+                  onRemove={() => change({ steps: removeStep(draft.steps, i) })} />
+              ))}
+            </ol>
+          </div>
+        </Card>
+      </div>
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <CaseEditor cases={draft.tests} results={results} disabled={!editable} onChange={(tests) => change({ tests })} />
+        <TryIt steps={draft.steps} onOutcomes={setOutcomes} />
       </div>
     </>
   );
