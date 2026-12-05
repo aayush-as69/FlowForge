@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useApi } from "@/lib/hooks";
 import { barHeights, hoursLabel, money } from "@/lib/analytics";
+import { Activity, Bot, Clock, TriangleAlert } from "lucide-react";
 import { Async, Card, CardHeader, PageHeader, Stat, Tabs } from "@/components/ui";
 
 function RateBar({ label, value, tone = "bg-forge-500" }) {
@@ -13,8 +14,19 @@ function RateBar({ label, value, tone = "bg-forge-500" }) {
   );
 }
 
+/** Completed in the later half of the window vs the earlier half: a trend from the same data, not a second query. */
+function halfTrend(daily) {
+  if (daily.length < 4) return null;
+  const mid = Math.floor(daily.length / 2);
+  const sum = (a) => a.reduce((t, x) => t + x.completed, 0);
+  const before = sum(daily.slice(0, mid)), after = sum(daily.slice(mid));
+  if (!before) return null;
+  return { pct: Math.round(((after - before) / before) * 100), label: "vs earlier half" };
+}
+
 export default function Analytics() {
   const [days, setDays] = useState("30");
+  const [hover, setHover] = useState(null);
   const state = useApi(`/analytics/overview?days=${days}`, { interval: 30000 });
   return (
     <>
@@ -28,10 +40,10 @@ export default function Analytics() {
             return (
               <>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <Stat label="Workflows started" value={d.volume.started} hint={`${d.volume.completed} completed · ${d.volume.failed} failed`} />
-                  <Stat label="Automation rate" value={`${d.rates.automation_pct}%`} hint="Completed with no human decision" tone="green" />
-                  <Stat label="Exception rate" value={`${d.rates.exception_pct}%`} hint="Workflows that hit an exception" tone={d.rates.exception_pct > 20 ? "amber" : "slate"} />
-                  <Stat label="Avg approval wait" value={hoursLabel(d.approval_latency.avg_hours)} hint={d.approval_latency.slowest_role ? `Slowest: ${d.approval_latency.slowest_role.role}` : "No decisions yet"} />
+                  <Stat icon={Activity} tone="blue" label="Workflows started" value={d.volume.started} delta={halfTrend(d.daily) || undefined} hint={`${d.volume.completed} completed · ${d.volume.failed} failed`} />
+                  <Stat icon={Bot} label="Automation rate" value={`${d.rates.automation_pct}%`} hint="Completed with no human decision" tone="green" />
+                  <Stat icon={TriangleAlert} label="Exception rate" value={`${d.rates.exception_pct}%`} hint="Workflows that hit an exception" tone={d.rates.exception_pct > 20 ? "amber" : "slate"} />
+                  <Stat icon={Clock} label="Avg approval wait" value={hoursLabel(d.approval_latency.avg_hours)} hint={d.approval_latency.slowest_role ? `Slowest: ${d.approval_latency.slowest_role.role}` : "No decisions yet"} />
                 </div>
                 <div className="grid gap-4 lg:grid-cols-2">
                   <Card>
@@ -44,9 +56,9 @@ export default function Analytics() {
                     </div>
                   </Card>
                   <Card>
-                    <CardHeader title="Completed per day" subtitle="Last 30 days at most" />
-                    <div className="flex h-36 items-end gap-0.5 p-4" role="img" aria-label="Completed workflows per day">
-                      {d.daily.map((x, i) => <div key={x.date} title={`${x.date}: ${x.completed}`} className="flex-1 rounded-t bg-forge-500/80" style={{ height: `${heights[i]}%` }} />)}
+                    <CardHeader title="Completed per day" subtitle="Last 30 days at most" action={<span className="tnum min-h-4 text-xs text-slate-500" aria-live="polite">{hover !== null && d.daily[hover] ? <><span className="font-semibold text-slate-900">{d.daily[hover].completed}</span> on {d.daily[hover].date}</> : "Hover a bar"}</span>} />
+                    <div className="flex h-36 items-end gap-0.5 p-4" role="img" aria-label="Completed workflows per day" onMouseLeave={() => setHover(null)}>
+                      {d.daily.map((x, i) => <div key={x.date} title={`${x.date}: ${x.completed}`} onMouseEnter={() => setHover(i)} className={`min-h-0.5 flex-1 cursor-default rounded-t transition-colors ${hover === i ? "bg-accent-600" : "bg-accent-500/70 hover:bg-accent-600"}`} style={{ height: `${heights[i]}%` }} />)}
                     </div>
                   </Card>
                 </div>

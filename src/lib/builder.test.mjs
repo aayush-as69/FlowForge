@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { coerceValue, describeStep, moveStep, newStep, opsFor, patchCondition, patchStep, problemsOf, removeStep, uniqueId } from "./builder.js";
+import { coerceValue, describeStep, moveStep, newStep, opsFor, patchCondition, patchStep, problemsOf, removeStep, reorderStep, uniqueId } from "./builder.js";
 
 test("new steps get unique ids and sensible defaults", () => {
   const steps = [newStep("extract", [])];
@@ -58,4 +58,14 @@ test("describeStep shows who an email notification goes to", async () => {
   const { describeStep } = await import("./builder.js");
   assert.equal(describeStep({ type: "notify", message: "Done" }), "Done");
   assert.equal(describeStep({ type: "notify", channel: "email", to: "requester", message: "Done" }), "Email requester: Done");
+});
+
+test("reorderStep moves a step to any position without touching the original", () => {
+  const steps = ["a", "b", "c", "d"].map((id) => ({ id }));
+  assert.deepEqual(reorderStep(steps, 0, 2).map((s) => s.id), ["b", "c", "a", "d"]);
+  assert.deepEqual(reorderStep(steps, 3, 0).map((s) => s.id), ["d", "a", "b", "c"]);
+  assert.equal(reorderStep(steps, 1, 1), steps);
+  assert.equal(reorderStep(steps, 9, 0), steps);
+  assert.deepEqual(reorderStep(steps, 0, 99).map((s) => s.id), ["b", "c", "d", "a"]);
+  assert.deepEqual(steps.map((s) => s.id), ["a", "b", "c", "d"]);
 });
