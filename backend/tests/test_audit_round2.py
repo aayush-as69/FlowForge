@@ -6,10 +6,12 @@ from sqlalchemy.exc import IntegrityError
 from app.core import db as database
 from app.core.config import settings
 from app.core.security import hash_password, verify_password
+from app.integrations import adapters
 from app.main import app
 from app.models import Request, Workflow
 from app.services import requests as rs
 from tests.helpers import LAPTOP_REQUEST, client_for
+from tests.test_email_adapter import FakeSMTP
 
 
 def anon() -> TestClient:
@@ -68,9 +70,12 @@ def test_reset_validation_accepts_exactly_72_bytes(db):
 
 # ---------------------------------------------------------------- password-reset abuse limits
 def _email_on(monkeypatch):
+    FakeSMTP.sent, FakeSMTP.fail = [], None
     monkeypatch.setattr(settings, "smtp_host", "smtp.test.local")
     monkeypatch.setattr(settings, "smtp_from", "flowforge@company.io")
     monkeypatch.setattr(settings, "smtp_redirect_to", "")
+    monkeypatch.setattr(settings, "app_url", "https://ff.company.io")
+    monkeypatch.setattr(adapters, "_smtp_connect", lambda: FakeSMTP())
 
 
 def test_forgot_is_limited_per_client_address_for_known_and_unknown_emails(db, monkeypatch):
