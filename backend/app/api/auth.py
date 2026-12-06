@@ -15,6 +15,7 @@ from app.core.security import (ALL_PERMISSIONS, COOKIE_NAME, PERMISSIONS, check_
                                decode_token, get_current_user, has_permission, hash_password, normalise_email, rate_limit_check, record_ip_failure, throttle_login, verify_password, extract_token)
 from app.core.db import utcnow
 from app.integrations.adapters import EmailAdapter, IntegrationError, email_is_live
+from app.integrations.email_templates import compose
 from app.models import PasswordResetToken, RevokedToken, User
 from app.schemas.api import DemoRoleLoginIn, ForgotIn, LoginIn, ResetIn
 from app.services import audit
@@ -174,11 +175,13 @@ def _hash_token(token: str) -> str:
 
 def _send_reset_email(email: str, name: str, token: str) -> None:
     link = f"{settings.app_url}/reset-password?token={token}"
-    body = (f"Hello {name},\n\nSomeone asked to reset the FlowForge password for this address. Use the link below within "
-            f"{settings.password_reset_minutes} minutes to choose a new one:\n\n{link}\n\nIf this was not you, ignore this email: "
-            "your password has not changed.")
+    body = compose(greeting=f"Hello {name},",
+                   intro="We received a request to reset the password for this FlowForge account.",
+                   action=f"Choose a new password within {settings.password_reset_minutes} minutes:", action_url=link,
+                   closing="If you did not ask for this, ignore this email. Your password has not changed.")
     try:
-        EmailAdapter().send(email, "Reset your FlowForge password", body)
+        EmailAdapter().send(email, "Reset your FlowForge password (link valid for "
+                            f"{settings.password_reset_minutes} minutes)", body)
     except IntegrationError:
         pass  # the caller already answered; there is nobody to tell, and the user can simply ask again
 
