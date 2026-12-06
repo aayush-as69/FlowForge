@@ -24,7 +24,7 @@ AI-native automation that takes a whole business function from first input to fi
 - **Reusable engine** – steps, states (`pending`, `running`, `completed`, `failed`, `waiting_human`, `resolved`, `skipped`), conditional skips and persisted context
 - **Rewind, retry and resume** – interrupted workflows pick up where they left off after a restart
 - **Visual graph & step inspector** – watch each run progress and inspect every step's inputs and outputs
-- **Console pages** – Dashboard, Functions, Workflows, Approval Center, Exceptions, Vendors, Integrations, Policies and Audit Trail
+- **Console pages** – Dashboard, Action Center, Functions, Workflows, Approval Center, Exceptions, Analytics, Vendors, Integrations, Policies, Audit Trail and the Workflow Builder (a visual canvas for defining functions as data)
 
 ### 🛒 Procurement (MVP function)
 - **Natural-language intake** – *"I need a laptop for a new employee joining next Monday. Budget is ₹1,00,000."* becomes a structured request
@@ -39,6 +39,7 @@ AI-native automation that takes a whole business function from first input to fi
 - **Live web research** – after vendors are compared, a `market_check` step uses [Olostep](https://olostep.com)'s Answers API to research the current market price of the requested item and the selected vendor's public reputation
 - **AI gathers evidence, code decides** – a price is only used if the cited page itself is opened and contains it (figures not found on any checked page are discarded, and ambiguous amounts are rejected); a deterministic benchmark (`MARKET_TOLERANCE_PCT`) compares them with the vendor's quote, and a flagged result raises the request to Level 2 review with the sources shown to the approver
 - **Safe by design** – read-only tools behind the existing allow-list (`market:read`), every call audited and idempotent, and if research is unavailable the workflow carries on. Without `OLOSTEP_API_KEY` the adapter is simulated from vendor catalogues and can never change an outcome
+- Full guide: [docs/OLOSTEP.md](docs/OLOSTEP.md)
 
 > **Delivery guarantees.** Email goes out over SMTP, which has no idempotency keys: delivery is *at-least-once*. FlowForge reuses a deterministic Message-ID and persists tool state, but a crash after the server accepts a message and before the run is marked complete can send it twice. Use a provider with idempotency keys for strict exactly-once.
 >
@@ -50,6 +51,7 @@ AI-native automation that takes a whole business function from first input to fi
 - **Audited like every tool** – scope `people_data:read` (not granted to the procurement agent unless a workflow opts in), idempotent replay with no second spend, and a `tool.crustdata.find_companies` audit event that records `credits_used`. Without `CRUSTDATA_API_KEY` it returns an empty, labelled result and never invents companies
 - **Contact enrichment with a cost preview** – `crustdata.preview_contact_cost` prices work emails / phones for chosen people (worst case, nothing called, nothing spent); `crustdata.enrich_contacts` (separate scope `people_data:contacts`) only runs when `approved_credits` covers that worst case and the organisation's daily budget has room, and unmatched people are free. CLI: `python backend/scripts/sf_ai_series_a.py --contacts` shows the price, `--approve-credits N` fetches
 - **Hiring-activity ranking** – `crustdata.rank_by_hiring` orders companies by job listings added in the latest window against the window before it (up / down / new), using one count-only `/job/search` `group_by` per 500 companies, so no listing rows are fetched. A count of 0 means no indexed postings, not that a company isn't hiring. CLI: `python backend/scripts/sf_ai_series_a.py --hiring`
+- Full guide: [docs/CRUSTDATA.md](docs/CRUSTDATA.md)
 
 ### 🧯 Exceptions & humans in the loop
 - **Exception engine** – detect → classify → retry → auto-resolve → escalate to a human → record → resume
@@ -66,7 +68,9 @@ AI-native automation that takes a whole business function from first input to fi
 
 ```
 Browser ──► Next.js (UI, /api/health, proxy) ──/api/*──► FastAPI ──► PostgreSQL
-                 └── instrumentation.js supervises the Python process ──┘
+                 └── instrumentation.js supervises the Python process ──┘        │
+                                                                                 ▼
+ step ─► tool layer (allow-list, scope, idempotency, audit) ─► adapters ─► Olostep · Crustdata · SMTP · simulated ERP/CRM/HR/…
 ```
 
 | Layer | Location | Notes |
@@ -78,17 +82,19 @@ Browser ──► Next.js (UI, /api/health, proxy) ──/api/*──► FastAPI
 | **Decisions** | `backend/app/decisions` | Level 1/2/3 autonomy with rule trace |
 | **Exceptions** | `backend/app/exceptions` | Detect, classify, retry, resolve, escalate |
 | **Market intelligence** | `backend/app/integrations/olostep.py`, `services/market_benchmark.py` | Olostep client, benchmark logic and the `market_check` step in `workflows/procurement.py` |
-| **Agents** | `backend/app/agents` | Extraction (LLM + deterministic fallback), planner, explanations, tool registry |
-| **Integrations** | `backend/app/integrations` | ERP, CRM, email, vendor DB, HR, accounting, document storage — **simulated** adapters, except email, which sends real mail when `SMTP_HOST` is set |
+| **Agents** | `backend/app/agents` | Extraction (LLM + deterministic fallback), planner, explanations, tool registry. Every tool call is checked for allow-list, scope and destructiveness, deduplicated by an idempotency key and audited |
+| **People and company data** | `backend/app/integrations/crustdata.py`, `services/crustdata_*.py` | Crustdata client, lead finder, contact enrichment with a cost preview, hiring ranking, all credit-budgeted |
+| **Integrations** | `backend/app/integrations` | ERP, CRM, vendor DB, HR, accounting, document storage are **simulated**. Email sends real mail when `SMTP_HOST` is set, market intelligence is live with `OLOSTEP_API_KEY`, and people data is live with `CRUSTDATA_API_KEY` |
 | **API** | `backend/app/api` | REST handlers: auth, requests, workflows, approvals, exceptions, admin |
 | **UI** | `src/app`, `src/components` | Next.js App Router + Tailwind, plain JavaScript/JSX |
 
 **Design principles**
 - **AI proposes, deterministic code decides.** Extraction, plans and explanations come from AI; auth, RBAC, policies, thresholds, state and audit are enforced in Python.
 - **Works without an LLM key** – extraction falls back to a rule-based parser and says so (`extraction_engine = heuristic`).
-- **Adding a function is data, not a rewrite** – define a `WorkflowDefinition`, register `ExceptionSpec`s and add policy rows; the engine, approvals, audit and UI are reused unchanged.
+- **Adding a function is data, not a rewrite** – publish a Builder spec, or define a `WorkflowDefinition`, register `ExceptionSpec`s and add policy rows; the engine, approvals, audit and UI are reused unchanged.
+- **Budgets and scopes are enforced before spend** – paid third-party calls (Crustdata) are capped per call and per organisation per day, and scopes are not granted to an agent unless a workflow grants them.
 
-More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/OLOSTEP.md](docs/OLOSTEP.md) and [docs/CRUSTDATA.md](docs/CRUSTDATA.md).
 
 ---
 
@@ -148,10 +154,11 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 | `SMTP_REDIRECT_TO` | – | Sandbox: deliver every message to this one inbox, with the real recipient in the subject. Without it, mail to reserved demo domains (`*.example`) is skipped, not faked |
 | `FF_DEMO_MODE` | `1` dev / `0` production | Enables scripted demo scenarios (`demo:run`) |
 | `OLOSTEP_API_KEY` | – | Turns the Market Intelligence integration live (Olostep web research). Empty keeps it simulated |
-| `CRUSTDATA_API_KEY` | – | Turns the Crustdata company search tool live. Empty keeps it simulated (no data, no spend) |
-| `CRUSTDATA_MAX_CREDITS_PER_CALL` / `CRUSTDATA_DAILY_CREDITS` | `10` / `100` | Per-call credit ceiling and the organisation's rolling 24-hour budget |
 | `OLOSTEP_BASE_URL` / `OLOSTEP_TIMEOUT` | `https://api.olostep.com` / `45` | API endpoint and per-request timeout in seconds (research tasks take 3–30 s) |
 | `MARKET_TOLERANCE_PCT` | `25` | How far a vendor's unit price may sit from the researched market price before it is flagged |
+| `CRUSTDATA_API_KEY` | – | Turns the Crustdata tools live (company search, contact enrichment, hiring ranking). Empty keeps them simulated: no data, no spend |
+| `CRUSTDATA_MAX_CREDITS_PER_CALL` / `CRUSTDATA_DAILY_CREDITS` | `10` / `100` | Per-call credit ceiling and the organisation's rolling 24-hour budget |
+| `CRUSTDATA_BASE_URL` / `CRUSTDATA_TIMEOUT` | `https://api.crustdata.com` / `60` | API endpoint and per-request timeout in seconds |
 | `LLM_API_KEY` | – | Omit to use the heuristic extractor (`OPENAI_API_KEY` also works) |
 | `LLM_BASE_URL` / `LLM_MODEL` | – | OpenAI-compatible endpoint and model |
 | `API_METRIC_RETENTION_DAYS` | – | Metric retention, default `90` |
@@ -201,7 +208,7 @@ FlowForge/
 │   ├── tests/
 │   └── create_admin.py      # first-admin bootstrap
 ├── database/                # schema notes
-├── docs/                    # API, ARCHITECTURE, DEPLOYMENT
+├── docs/                    # API, ARCHITECTURE, DEPLOYMENT, OLOSTEP, CRUSTDATA
 ├── src/
 │   ├── app/                 # routes, login, api
 │   ├── components/          # workflow graph, approvals, audit timeline, UI kit
@@ -217,6 +224,8 @@ FlowForge/
 
 - [API](docs/API.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Olostep integration (market intelligence)](docs/OLOSTEP.md)
+- [Crustdata integration (company, people and hiring data)](docs/CRUSTDATA.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Database](database/README.md)
 
