@@ -293,7 +293,8 @@ class PeopleDataAdapter(Adapter):
     key, base_latency = "people_data", 900
     TOOL = "crustdata.find_companies"
     CONTACT_TOOL = "crustdata.enrich_contacts"
-    SPENDING_TOOLS = (TOOL, CONTACT_TOOL)  # both draw on the same daily budget
+    HIRING_TOOL = "crustdata.rank_by_hiring"
+    SPENDING_TOOLS = (TOOL, CONTACT_TOOL, HIRING_TOOL)  # both draw on the same daily budget
 
     @property
     def live(self) -> bool:
@@ -380,6 +381,30 @@ class PeopleDataAdapter(Adapter):
                 f"{settings.crustdata_daily_credits:g}-credit daily budget is left. Nothing was spent.")
         out = contacts.enrich(crustdata.CrustdataClient(), profile_urls, approved_credits=approved_credits, types=types, verified=verified)
         return {**base, "delivery": "crustdata", **out}
+
+    def rank_by_hiring(self, org_id: int, *, companies: list[dict], days: int = 30, category: str | None = None,
+                       max_credits: float | None = None, idempotency_key: str | None = None) -> dict:
+        """``companies`` is a list of ``{"company_id": int, "name": str}``. Counts only: no listing rows are fetched."""
+        from app.services import crustdata_hiring as hiring
+
+        names = {}
+        for c in companies or []:
+            cid = hiring.clean_ids([c.get("company_id") if isinstance(c, dict) else None])
+            if cid:
+                names[cid[0]] = str(c.get("name"))[:120] if c.get("name") else None
+        if not names:
+            raise IntegrationError("rank_by_hiring needs companies like {'company_id': 123, 'name': 'Acme'}")
+        if len(names) > 500:
+            raise IntegrationError("rank_by_hiring takes at most 500 companies per call")
+        if category is not None and not (isinstance(category, str) and 0 < len(category) <= 80):
+            raise IntegrationError("category must be a short string such as 'Engineering'")
+        base = {"idempotency_key": idempotency_key}
+        if not self.live:
+            return {**base, "delivery": "simulated", "ranking": [], "credits_used": 0.0,
+                    "notes": "Crustdata is not configured (set CRUSTDATA_API_KEY), so no hiring data was fetched."}
+        ceiling = self.credit_ceiling(org_id, max_credits)
+        out = hiring.rank_by_hiring(crustdata.CrustdataClient(), names, days=days, category=category, max_credits=ceiling)
+        return {**base, "delivery": "crustdata", **out, "credit_ceiling": ceiling}
 
 
 ADAPTER_CLASSES: dict[str, type[Adapter]] = {

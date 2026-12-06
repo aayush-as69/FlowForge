@@ -64,6 +64,7 @@ class PersonSearchResult(TypedDict, total=False):
 
 class JobSearchResult(TypedDict, total=False):
     job_listings: list[dict]
+    aggregations: list[dict]
     next_cursor: str | None
     total_count: int | None
 

@@ -121,6 +121,12 @@ def _enrich_contacts(sctx, adapter, idempotency_key=None, **args):
     return adapter.enrich_contacts(sctx.workflow.org_id, idempotency_key=idempotency_key, **args)
 
 
+@tool("crustdata.rank_by_hiring", "Rank companies by recent job-posting activity (counts only, credit-budgeted; Crustdata)",
+      "people_data:read", "people_data")
+def _rank_by_hiring(sctx, adapter, idempotency_key=None, **args):
+    return adapter.rank_by_hiring(sctx.workflow.org_id, idempotency_key=idempotency_key, **args)
+
+
 @tool("accounting.release_payment", "Release a payment (destructive)", "payments:release", "accounting", destructive=True)
 def _pay(sctx, adapter, po_number, idempotency_key=None):
     return adapter.release_payment(po_number, idempotency_key=idempotency_key)
