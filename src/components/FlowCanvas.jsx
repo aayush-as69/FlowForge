@@ -50,15 +50,29 @@ export default function FlowCanvas({ steps, selectedId, onSelect, onReorder, out
   const gesture = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [drag, setDrag] = useState(null); // { id, dx, dy } in content units while a node is being moved
+  const [isPanning, setIsPanning] = useState(false);
+  const [viewportSize, setViewportSize] = useState({ w: 720, h: 340 });
   const { nodes, width, height } = layoutNodes(steps);
-  const size = () => ({ w: vp.current?.clientWidth || 720, h: vp.current?.clientHeight || 340 });
+  const size = useCallback(() => ({ w: vp.current?.clientWidth || 720, h: vp.current?.clientHeight || 340 }), []);
 
   const fit = useCallback(() => {
     const { w, h } = size();
     const z = Math.min(1, Math.max(MIN_Z, w / width), h / height);
     setView({ z, x: (w - width * z) / 2, y: (h - height * z) / 2 });
-  }, [width, height]);
-  useEffect(() => { fit(); }, [fit]);
+  }, [size, width, height]);
+  useEffect(() => {
+    const el = vp.current;
+    if (!el) return undefined;
+    const updateSize = () => {
+      const next = size();
+      setViewportSize((current) => current.w === next.w && current.h === next.h ? current : next);
+      fit();
+    };
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateSize);
+    observer?.observe(el);
+    const timer = setTimeout(updateSize, 0);
+    return () => { clearTimeout(timer); observer?.disconnect(); };
+  }, [fit, size]);
 
   const zoomBy = useCallback((factor, cx, cy) => {
     setView((v) => {
@@ -67,7 +81,7 @@ export default function FlowCanvas({ steps, selectedId, onSelect, onReorder, out
       const z = Math.min(MAX_Z, Math.max(MIN_Z, v.z * factor));
       return { z, x: px - ((px - v.x) / v.z) * z, y: py - ((py - v.y) / v.z) * z };
     });
-  }, []);
+  }, [size]);
 
   // Ctrl/Cmd + wheel zooms around the cursor. A plain wheel keeps scrolling the page, so the canvas never traps it.
   useEffect(() => {
@@ -89,6 +103,7 @@ export default function FlowCanvas({ steps, selectedId, onSelect, onReorder, out
     if (e.target.closest?.("[data-node]") || e.target.closest?.("[data-ui]")) return;
     capture(e);
     gesture.current = { type: "pan", sx: e.clientX, sy: e.clientY, ox: view.x, oy: view.y };
+    setIsPanning(true);
   };
   const onNodeDown = (e, n) => {
     e.stopPropagation();
@@ -106,6 +121,7 @@ export default function FlowCanvas({ steps, selectedId, onSelect, onReorder, out
   const onUp = () => {
     const g = gesture.current;
     gesture.current = null;
+    setIsPanning(false);
     if (!g || g.type !== "node") return;
     if (!g.moved) { onSelect?.(g.id); setDrag(null); return; }
     const centre = g.node.x + (drag?.dx || 0) + g.node.w / 2;
@@ -120,7 +136,7 @@ export default function FlowCanvas({ steps, selectedId, onSelect, onReorder, out
 
   // Minimap: the whole workflow in miniature with the visible window outlined; click it to recentre the view.
   const mapScale = Math.min(MAP_W / width, MAP_H / height);
-  const { w: vw, h: vh } = size();
+  const { w: vw, h: vh } = viewportSize;
   const recentre = (e) => {
     const r = e.currentTarget.getBoundingClientRect();
     const cx = (e.clientX - r.left) / mapScale, cy = (e.clientY - r.top) / mapScale;
@@ -130,7 +146,7 @@ export default function FlowCanvas({ steps, selectedId, onSelect, onReorder, out
   return (
     <div className={cn("relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50", className)}>
       <div ref={vp} role="application" aria-label="Workflow canvas. Drag a step sideways to reorder it; drag the background to pan." data-testid="flow-canvas"
-        className={cn("relative h-[340px] touch-none select-none", gesture.current?.type === "pan" ? "cursor-grabbing" : "cursor-grab")}
+        className={cn("relative h-[340px] touch-none select-none", isPanning ? "cursor-grabbing" : "cursor-grab")}
         style={{ backgroundImage: "radial-gradient(#cbd5e1 1px, transparent 1px)", backgroundSize: `${20 * view.z}px ${20 * view.z}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
         onPointerDown={onBackgroundDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         <div className="absolute left-0 top-0 origin-top-left" style={{ width, height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>

@@ -35,6 +35,10 @@ def _normalize_db_url(url: str) -> str:
     return url
 
 
+def _env_enabled(name: str) -> bool:
+    return os.getenv(name, "").strip() == "1"
+
+
 def _secret_key() -> str:
     env = os.getenv("SECRET_KEY")
     if env:
@@ -60,7 +64,7 @@ def _secret_key() -> str:
 class Settings:
     def __init__(self) -> None:
         _load_dotenv()
-        self.app_env = os.getenv("APP_ENV", "development").lower()
+        self.app_env = (os.getenv("APP_ENV", "development").strip() or "development").lower()
         self.database_url = _normalize_db_url(os.getenv("DATABASE_URL", "sqlite:///./flowforge.db"))
         self.secret_key = _secret_key()
         self.session_hours = int(os.getenv("SESSION_HOURS", "12"))
@@ -86,9 +90,11 @@ class Settings:
         self.smtp_timeout = float(os.getenv("SMTP_TIMEOUT", "10"))
         self.smtp_redirect_to = os.getenv("SMTP_REDIRECT_TO", "").strip()  # sandbox: deliver everything to one inbox
         # Sign-in extras. The public demo login is OFF unless explicitly enabled: it signs anyone with the URL in as a manager.
-        self.demo_public_login = os.getenv("DEMO_PUBLIC_LOGIN", "0") == "1"
+        self.demo_public_login = os.getenv("DEMO_PUBLIC_LOGIN", "0").strip() == "1"
         self.demo_public_email = os.getenv("DEMO_PUBLIC_EMAIL", "demo@flowforge.demo").strip().lower()
-        self.demo_session_hours = float(os.getenv("DEMO_SESSION_HOURS", "1"))
+        self.demo_session_hours = float((os.getenv("DEMO_SESSION_HOURS") or "").strip() or "1")
+        # A blank value is intentionally equivalent to off. This feature grants public access to every demo role.
+        self.demo_role_switch = _env_enabled("DEMO_ROLE_SWITCH")
         # Base URL used in password reset links (Render provides RENDER_EXTERNAL_URL). Never taken from request headers.
         self.app_url = (os.getenv("APP_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
         self.password_reset_minutes = int(os.getenv("PASSWORD_RESET_MINUTES", "30"))

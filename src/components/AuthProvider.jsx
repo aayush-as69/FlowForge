@@ -8,12 +8,16 @@ export const useAuth = () => useContext(AuthCtx);
 
 export default function AuthProvider({ children }) {
   const router = useRouter();
-  const [state, setState] = useState({ loading: true, user: null, permissions: [], error: null });
+  const [state, setState] = useState({ loading: true, user: null, permissions: [], isDemo: false, demoEnabled: false, demoRoles: [], error: null });
 
   const refresh = useCallback(async () => {
     try {
-      const me = await api("/auth/me");
-      setState({ loading: false, user: me.user, permissions: me.permissions, error: null });
+      const [me, demoConfig] = await Promise.all([
+        api("/auth/me"),
+        api("/auth/demo-roles").catch(() => ({ enabled: false, roles: [] })),
+      ]);
+      setState({ loading: false, user: me.user, permissions: me.permissions, isDemo: me.demo === true,
+        demoEnabled: demoConfig.enabled === true, demoRoles: demoConfig.roles || [], error: null });
     } catch (e) {
       if (e.status === 401) router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
       else setState((s) => ({ ...s, loading: false, error: e }));
@@ -27,6 +31,12 @@ export default function AuthProvider({ children }) {
     router.replace("/login");
   }, [router]);
 
+  const switchDemoRole = useCallback(async (role) => {
+    const result = await api("/auth/demo-login", { method: "POST", body: { role } });
+    await refresh();
+    return result;
+  }, [refresh]);
+
   const can = useCallback((p) => state.permissions.includes(p), [state.permissions]);
-  return <AuthCtx.Provider value={{ ...state, can, logout, refresh }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ ...state, can, logout, refresh, switchDemoRole }}>{children}</AuthCtx.Provider>;
 }

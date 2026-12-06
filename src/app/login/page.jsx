@@ -8,30 +8,31 @@ import { Button, Field, inputCls } from "@/components/ui";
 import AuthShell from "@/components/AuthShell";
 import PasswordInput from "@/components/PasswordInput";
 
-const ROLES = [
-  { email: "admin@flowforge.demo", label: "Admin", hint: "Everything, incl. policy edits" },
-  { email: "manager@flowforge.demo", label: "Manager", hint: "Approve Level 2 · manager sign-off" },
-  { email: "approver@flowforge.demo", label: "Approver", hint: "Review exceptions" },
-  { email: "requester@flowforge.demo", label: "Requester", hint: "Submit & track requests" },
-  { email: "auditor@flowforge.demo", label: "Auditor", hint: "Read-only audit access" },
-];
-
-// Role shortcuts exist only when the build opts in (NEXT_PUBLIC_DEMO_LOGIN=1); production builds show a plain form.
-const SHOW_DEMO = process.env.NEXT_PUBLIC_DEMO_LOGIN === "1";
+const ROLE_HINTS = {
+  admin: "Everything, including policy edits",
+  manager: "Approve manager-level requests",
+  approver: "Review exceptions and approvals",
+  requester: "Submit and track requests",
+  auditor: "Read-only audit access",
+};
 
 function LoginForm() {
   const router = useRouter();
   const next = safeNext(useSearchParams().get("next"));
-  const [email, setEmail] = useState(SHOW_DEMO ? "admin@flowforge.demo" : "");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null); // "signin" | "demo" | null
   const [features, setFeatures] = useState({ demo_login: false, password_reset: false });
+  const [demoRoles, setDemoRoles] = useState(null);
 
   useEffect(() => {
     // Optional features (one-click demo, password reset) are offered only when the server says they are switched on.
     api("/auth/config").then((c) => setFeatures({ demo_login: !!c?.demo_login, password_reset: !!c?.password_reset })).catch(() => {});
+    api("/auth/demo-roles").then((c) => {
+      setDemoRoles(c?.enabled && Array.isArray(c.roles) ? c.roles.filter((item) => ROLE_HINTS[item.role]) : []);
+    }).catch(() => setDemoRoles([]));
   }, []);
 
   async function go(kind, path, body) {
@@ -47,26 +48,34 @@ function LoginForm() {
   }
 
   const submit = (e) => { e.preventDefault(); go("signin", "/auth/login", { email, password, remember }); };
+  const signInAsRole = async (role) => {
+    setBusy(`role:${role}`);
+    setError(null);
+    try {
+      await api("/auth/demo-login", { method: "POST", body: { role } });
+      router.replace("/dashboard");
+    } catch (err) {
+      setError(err.message);
+      setBusy(null);
+    }
+  };
 
   return (
     <AuthShell>
       <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Sign in</h1>
-      {SHOW_DEMO ? (
-        <>
-          <p className="mt-1 text-sm text-slate-500">Demo build: pick a role, then enter the <code className="rounded bg-slate-100 px-1 font-mono text-xs">DEMO_PASSWORD</code> from your <code className="rounded bg-slate-100 px-1 font-mono text-xs">.env</code>.</p>
-          <div className="mt-5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-            {ROLES.map((r) => (
-              <button key={r.email} type="button" onClick={() => setEmail(r.email)}
-                className={`rounded-md border px-3 py-2 text-left transition-colors ${email === r.email ? "border-accent-500 bg-accent-50" : "border-slate-200 bg-white hover:border-slate-300"}`}>
-                <div className="text-sm font-medium text-slate-900">{r.label}</div>
-                <div className="text-[11px] text-slate-500">{r.hint}</div>
-              </button>
-            ))}
-          </div>
-        </>
-      ) : (
-        <p className="mt-1 text-sm text-slate-500">Use the account your administrator created for you.</p>
-      )}
+      <p className="mt-1 text-sm text-slate-500">Use the account your administrator created for you.</p>
+      {demoRoles?.length > 0 && <div className="mt-5 space-y-2">
+        <p className="text-xs font-medium text-slate-600">Try the demo</p>
+        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          {demoRoles.map((item) => (
+            <button key={item.role} type="button" disabled={!!busy} onClick={() => signInAsRole(item.role)}
+              className="rounded-md border border-slate-200 bg-white px-3 py-2 text-left transition-colors hover:border-accent-500 hover:bg-accent-50 disabled:opacity-50">
+              <div className="text-sm font-medium text-slate-900">{item.label || item.role}</div>
+              <div className="text-[11px] text-slate-500">{ROLE_HINTS[item.role]}</div>
+            </button>
+          ))}
+        </div>
+      </div>}
       <form onSubmit={submit} className="mt-5 space-y-3.5">
         <Field label="Email"><input className={inputCls} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={!!busy} autoCapitalize="none" spellCheck={false} /></Field>
         <PasswordInput id="password" label="Password" value={password} onChange={setPassword} autoComplete="current-password" disabled={!!busy} />
@@ -80,9 +89,9 @@ function LoginForm() {
         {error && <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div>}
         <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy === "signin"} disabled={!!busy}>{busy === "signin" ? "Signing in…" : "Sign in"}</Button>
       </form>
-      {features.demo_login && (
+      {features.demo_login && demoRoles?.length === 0 && (
         <div className="mt-6 border-t border-slate-200 pt-5">
-          <Button type="button" size="lg" className="w-full" loading={busy === "demo"} disabled={!!busy} onClick={() => go("demo", "/auth/demo-login")}>
+          <Button type="button" size="lg" className="w-full" loading={busy === "demo"} disabled={!!busy} onClick={() => go("demo", "/auth/demo-public-login")}>
             {busy === "demo" ? "Opening the demo…" : "Try the demo"}
           </Button>
           <p className="mt-2 text-center text-xs text-slate-500">Explore with sample data, no account needed. The session lasts one hour.</p>

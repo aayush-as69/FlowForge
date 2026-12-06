@@ -54,9 +54,9 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def create_token(user_id: int, role: str, hours: float | None = None, session_version: int = 0) -> str:
+def create_token(user_id: int, role: str, hours: float | None = None, session_version: int = 0, demo: bool = False) -> str:
     exp = utcnow() + timedelta(hours=settings.session_hours if hours is None else hours)
-    return jwt.encode({"sub": str(user_id), "role": role, "exp": exp, "jti": uuid.uuid4().hex, "sv": session_version},
+    return jwt.encode({"sub": str(user_id), "role": role, "exp": exp, "jti": uuid.uuid4().hex, "sv": session_version, "demo": demo},
                       settings.secret_key, algorithm="HS256")
 
 

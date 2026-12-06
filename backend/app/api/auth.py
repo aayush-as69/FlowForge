@@ -1,8 +1,11 @@
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.api.serializers import ser_user
@@ -13,7 +16,7 @@ from app.core.security import (ALL_PERMISSIONS, COOKIE_NAME, PERMISSIONS, check_
 from app.core.db import utcnow
 from app.integrations.adapters import EmailAdapter, IntegrationError, email_is_live
 from app.models import PasswordResetToken, RevokedToken, User
-from app.schemas.api import ForgotIn, LoginIn, ResetIn
+from app.schemas.api import DemoRoleLoginIn, ForgotIn, LoginIn, ResetIn
 from app.services import audit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -30,11 +33,11 @@ def _permissions(role: str) -> list[str]:
 SHORT_SESSION_HOURS = 8  # lifetime of a login that was not "remembered"
 
 
-def _start_session(response: Response, user: User, remember: bool = True, hours: float | None = None) -> None:
+def _start_session(response: Response, user: User, remember: bool = True, hours: float | None = None, demo: bool = False) -> None:
     """Set the session cookie. Not remembered -> a browser-session cookie (gone when the browser closes) and a shorter token."""
     lifetime = hours if hours is not None else (settings.session_hours if remember else min(settings.session_hours, SHORT_SESSION_HOURS))
-    persistent = remember and hours is None
-    response.set_cookie(COOKIE_NAME, create_token(user.id, user.role, hours=lifetime, session_version=user.session_version or 0), httponly=True, samesite="lax",
+    persistent = remember
+    response.set_cookie(COOKIE_NAME, create_token(user.id, user.role, hours=lifetime, session_version=user.session_version or 0, demo=demo), httponly=True, samesite="lax",
                         secure=settings.cookie_secure, max_age=int(lifetime * 3600) if persistent else None, path="/")
 
 
@@ -46,7 +49,33 @@ def password_reset_available() -> bool:
 @router.get("/config")
 def auth_config():
     """What the login page may offer. Public: it reveals only which optional features are switched on."""
-    return {"demo_login": settings.demo_public_login, "password_reset": password_reset_available()}
+    return {"demo_login": settings.demo_public_login, "demo_role_switch": _demo_role_switch_enabled(),
+            "password_reset": password_reset_available()}
+
+
+DEMO_ROLE_EMAILS = {
+    "admin": "admin@flowforge.demo",
+    "manager": "manager@flowforge.demo",
+    "approver": "approver@flowforge.demo",
+    "requester": "requester@flowforge.demo",
+    "auditor": "auditor@flowforge.demo",
+}
+DEMO_ROLES = [{"role": role, "label": role.title()} for role in DEMO_ROLE_EMAILS]
+
+
+def _demo_role_switch_enabled() -> bool:
+    return settings.demo_role_switch and settings.app_env not in {"production", "prod"}
+
+
+def _require_demo_role_switch() -> None:
+    if not _demo_role_switch_enabled():
+        raise HTTPException(status_code=404, detail="Not found.")
+
+
+@router.get("/demo-roles")
+def demo_roles():
+    _require_demo_role_switch()
+    return {"enabled": True, "roles": DEMO_ROLES}
 
 
 @router.post("/login")
@@ -89,13 +118,42 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 
 
 @router.get("/me")
-def me(user: User = Depends(get_current_user)):
-    return {"user": ser_user(user), "permissions": _permissions(user.role)}
+def me(request: Request, user: User = Depends(get_current_user)):
+    token = extract_token(request)
+    payload = decode_token(token) if token else None
+    return {"user": ser_user(user), "permissions": _permissions(user.role),
+            "demo": bool(payload and payload.get("demo") is True)}
 
 
 @router.post("/demo-login")
-def demo_login(request: Request, response: Response, db: Session = Depends(get_db)):
-    """One-click sign-in for judges, as a dedicated manager account with no known password. Off unless DEMO_PUBLIC_LOGIN=1."""
+def demo_role_login(request: Request, response: Response, db: Session = Depends(get_db), body: Any = Body(default=None)):
+    """Issue a role-specific session for one of the five seeded demo identities."""
+    # Check the gate before validating payloads, so every request stays undiscoverable while disabled.
+    _require_demo_role_switch()
+    try:
+        role_body = DemoRoleLoginIn.model_validate(body)
+    except ValidationError as exc:
+        raise RequestValidationError(exc.errors()) from exc
+    ip = client_ip(request)
+    retry_after = rate_limit_check(f"demo-role:{ip}", "POST", limit_override=20)
+    if retry_after:
+        raise HTTPException(status_code=429, detail="Too many demo role switches. Try again in a minute.",
+                            headers={"Retry-After": str(retry_after)})
+    email = DEMO_ROLE_EMAILS[role_body.role]
+    user = db.query(User).filter(User.email == email, User.is_active.is_(True)).first()
+    if (user is None or user.email != email or not user.email.endswith("@flowforge.demo")
+            or user.role != role_body.role):
+        raise HTTPException(status_code=404, detail="Demo account is not available.")
+    _start_session(response, user, remember=True, hours=settings.demo_session_hours, demo=True)
+    audit.record(db, org_id=user.org_id, workflow_id=None, actor_type="user", actor=user.name,
+                 action="auth.login", input={"demo": True, "role": user.role}, status="ok")
+    db.commit()
+    return {"user": ser_user(user), "permissions": _permissions(user.role), "demo": True}
+
+
+@router.post("/demo-public-login")
+def demo_public_login(request: Request, response: Response, db: Session = Depends(get_db)):
+    """Legacy one-click manager demo session controlled by DEMO_PUBLIC_LOGIN."""
     if not settings.demo_public_login:
         raise HTTPException(status_code=404, detail="Not found.")
     ip = client_ip(request)
@@ -104,7 +162,7 @@ def demo_login(request: Request, response: Response, db: Session = Depends(get_d
     user = db.query(User).filter(User.email == settings.demo_public_email, User.is_active.is_(True)).first()
     if user is None:
         raise HTTPException(status_code=503, detail="The demo account is not available.")
-    _start_session(response, user, remember=False, hours=settings.demo_session_hours)
+    _start_session(response, user, remember=False, hours=settings.demo_session_hours, demo=True)
     audit.record(db, org_id=user.org_id, workflow_id=None, actor_type="user", actor=user.name, action="auth.demo_login", status="ok")
     db.commit()
     return {"user": ser_user(user), "permissions": _permissions(user.role)}

@@ -1,11 +1,12 @@
 "use client";
 import { Blocks, Boxes, ChartNoAxesColumn, ChevronDown, CircleCheckBig, Inbox, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plug, Scale, ScrollText, Store, TriangleAlert, Workflow } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import AuthProvider, { useAuth } from "@/components/AuthProvider";
 import { Avatar, Button, Dot, ErrorState, Spinner, ToastProvider, cn } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
+import { availableDemoRoles, roleCanAccessPath } from "@/lib/demo-roles.mjs";
 
 // Navigation is grouped by what people are doing: watch, run, build, review, connect. Each item keeps its original route and permission.
 const NAV_GROUPS = [
@@ -67,16 +68,45 @@ function NavItem({ item, active, count, collapsed, onNavigate }) {
 }
 
 function Shell({ children }) {
-  const { user, loading, error, can, logout } = useAuth();
+  const { user, loading, error, can, logout, isDemo, demoEnabled, demoRoles, switchDemoRole } = useAuth();
   const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [closed, setClosed] = useState({});
+  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const [switchingRole, setSwitchingRole] = useState(false);
+  const [switchError, setSwitchError] = useState(null);
   const summary = useApi(user ? "/dashboard/summary" : null, { interval: 6000 });
   const m = summary.data?.metrics;
+  const switchRoles = availableDemoRoles({ enabled: demoEnabled, roles: demoRoles });
 
-  useEffect(() => { const p = loadPrefs(); setCollapsed(!!p.collapsed); setClosed(p.closed || {}); }, []);
-  useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const p = loadPrefs();
+      setCollapsed(!!p.collapsed);
+      setClosed(p.closed || {});
+    });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => { queueMicrotask(() => setOpen(false)); }, [pathname]);
+
+  async function switchRole(role) {
+    setSwitchingRole(true);
+    setRoleMenuOpen(false);
+    setSwitchError(null);
+    try {
+      const result = await switchDemoRole(role);
+      if (roleCanAccessPath(pathname, result.permissions)) router.refresh();
+      else router.replace("/dashboard");
+    } catch (e) {
+      setSwitchError(e.message);
+    } finally {
+      setSwitchingRole(false);
+    }
+  }
 
   if (loading) return <div className="grid min-h-screen place-items-center text-slate-500"><Spinner className="size-6" /></div>;
   if (error) return <div className="mx-auto max-w-lg pt-24"><ErrorState error={error} title="Could not load your session" onRetry={() => window.location.reload()} /></div>;
@@ -151,11 +181,26 @@ function Shell({ children }) {
                 <div className="text-xs font-medium text-slate-900">{user.name}</div>
                 <div className="text-[11px] capitalize text-slate-500">{user.role}</div>
               </div>
+              {isDemo && <span className="rounded-full border border-accent-100 bg-accent-50 px-2 py-1 text-[10px] font-medium capitalize text-accent-700">Demo · {user.role}</span>}
+              {isDemo && demoEnabled && <div className="relative">
+                <button type="button" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+                  aria-haspopup="menu" aria-expanded={roleMenuOpen} disabled={switchingRole}
+                  onClick={() => setRoleMenuOpen((value) => !value)}>
+                  {switchingRole ? "Switching…" : "Switch role"}
+                  <ChevronDown aria-hidden="true" className="size-3.5" />
+                </button>
+                {roleMenuOpen && <div role="menu" className="absolute right-0 top-full z-30 mt-1 min-w-36 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+                  {switchRoles.map((item) => <button key={item.role} type="button" role="menuitem"
+                    className="block w-full rounded-md px-2.5 py-1.5 text-left text-xs capitalize text-slate-700 hover:bg-slate-100"
+                    onClick={() => switchRole(item.role)}>{item.label || item.role}</button>)}
+                </div>}
+              </div>}
             </div>
             <Button size="sm" variant="secondary" onClick={logout}><LogOut className="size-3.5" aria-hidden="true" /><span className="hidden sm:inline">Sign out</span><span className="sm:hidden">Out</span></Button>
           </div>
         </header>
-        <main key={pathname} className="ff-enter mx-auto max-w-[1280px] px-4 py-6 sm:px-6">{children}</main>
+        {switchError && <div role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700">{switchError}</div>}
+        <main key={`${pathname}:${user.role}`} className="ff-enter mx-auto max-w-[1280px] px-4 py-6 sm:px-6">{children}</main>
       </div>
     </div>
   );

@@ -274,6 +274,7 @@ test("submitting a procurement request sends only fields the server accepts (no 
 
 import ForgotPage from "../forgot-password/page.jsx";
 import ResetPage from "../reset-password/page.jsx";
+import AppLayout from "../(app)/layout.jsx";
 
 test("sign-in offers the optional links only when the server enables them", async () => {
   mockFetch({ "GET /auth/config": { demo_login: false, password_reset: false } });
@@ -312,13 +313,66 @@ test("sign-in shows 'Signing in…' while waiting and sends remember=false when 
 });
 
 test("Try the demo signs in through the demo endpoint and lands on the dashboard", async () => {
-  const calls = mockFetch({ "GET /auth/config": { demo_login: true }, "POST /auth/demo-login": { user: {} } });
+  const calls = mockFetch({ "GET /auth/config": { demo_login: true }, "POST /auth/demo-public-login": { user: {} } });
   navigations.length = 0;
   render(h(LoginPage));
   await waitFor(() => assert.ok(screen.getByText("Try the demo")));
   fireEvent.click(screen.getByText("Try the demo"));
   await waitFor(() => assert.deepEqual(navigations.at(-1), ["replace", "/dashboard"]));
-  assert.ok(calls.some((c) => c.key === "POST /auth/demo-login"));
+  assert.ok(calls.some((c) => c.key === "POST /auth/demo-public-login"));
+});
+
+test("role buttons appear only when the runtime endpoint enables role switching", async () => {
+  mockFetch({
+    "GET /auth/config": { demo_role_switch: false },
+    "GET /auth/demo-roles": status(404, { detail: "Not found." }),
+  });
+  render(h(LoginPage));
+  await waitFor(() => assert.ok(screen.getByText("Remember me")));
+  assert.equal(screen.queryByText("Admin", { selector: "div" }), null);
+  cleanup();
+
+  mockFetch({
+    "GET /auth/config": { demo_role_switch: true },
+    "GET /auth/demo-roles": { enabled: true, roles: ["admin", "manager", "approver", "requester", "auditor"].map((role) => ({ role, label: role[0].toUpperCase() + role.slice(1) })) },
+  });
+  render(h(LoginPage));
+  await waitFor(() => assert.ok(screen.getByText("Auditor", { selector: "div" })));
+  for (const role of ["Admin", "Manager", "Approver", "Requester", "Auditor"]) assert.ok(screen.getByText(role, { selector: "div" }));
+});
+
+test("demo role login sends only the role and redirects to the dashboard", async () => {
+  const calls = mockFetch({
+    "GET /auth/config": { demo_role_switch: true },
+    "GET /auth/demo-roles": { enabled: true, roles: [{ role: "requester", label: "Requester" }] },
+    "POST /auth/demo-login": { user: user("requester"), demo: true },
+  });
+  navigations.length = 0;
+  render(h(LoginPage));
+  await waitFor(() => assert.ok(screen.getByText("Requester", { selector: "div" })));
+  fireEvent.click(screen.getByText("Requester", { selector: "div" }));
+  await waitFor(() => assert.deepEqual(navigations.at(-1), ["replace", "/dashboard"]));
+  assert.deepEqual(calls.find((c) => c.key === "POST /auth/demo-login").body, { role: "requester" });
+});
+
+test("role switcher refreshes the signed-in role in the top bar", async () => {
+  let calls;
+  calls = mockFetch({
+    "GET /auth/me": () => {
+      const switched = calls.some((call) => call.key === "POST /auth/demo-login");
+      const role = switched ? "manager" : "requester";
+      return { user: user(role), permissions: role === "manager" ? ["approvals:read", "exceptions:read", "audit:read"] : [], demo: true };
+    },
+    "GET /auth/demo-roles": { enabled: true, roles: ["admin", "manager", "approver", "requester", "auditor"].map((role) => ({ role, label: role[0].toUpperCase() + role.slice(1) })) },
+    "GET /dashboard/summary": { metrics: {} },
+    "POST /auth/demo-login": { user: user("manager"), permissions: ["approvals:read", "exceptions:read", "audit:read"], demo: true },
+  });
+  render(h(AppLayout, null, h("div", null, "Route body")));
+  await waitFor(() => assert.ok(screen.getByText("Demo · requester")));
+  fireEvent.click(screen.getByRole("button", { name: /Switch role/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Manager" }));
+  await waitFor(() => assert.ok(screen.getByText("Demo · manager")));
+  assert.deepEqual(calls.find((call) => call.key === "POST /auth/demo-login").body, { role: "manager" });
 });
 
 test("a failed sign-in shows the error and re-enables the form", async () => {

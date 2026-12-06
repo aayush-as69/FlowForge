@@ -11,6 +11,12 @@ class LoginIn(BaseModel):
     remember: bool = True  # False -> a browser-session cookie with a shorter token lifetime
 
 
+class DemoRoleLoginIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["admin", "manager", "approver", "requester", "auditor"]
+
+
 class ForgotIn(BaseModel):
     email: str = Field(min_length=3, max_length=255)
 

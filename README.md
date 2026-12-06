@@ -142,10 +142,10 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 | `PASSWORD_RESET_MINUTES` | `30` | How long a reset link stays valid (single use) |
 | `DEMO_PUBLIC_LOGIN` | off | `1` adds a **Try the demo** button that signs anyone with the URL in as a manager (account `DEMO_PUBLIC_EMAIL`, default `demo@flowforge.demo`, no password). For judging only: turn it off afterwards |
 | `DEMO_SESSION_HOURS` | `1` | Lifetime of a demo session |
+| `DEMO_ROLE_SWITCH` | off | `1` enables one-click login and role switching for the five seeded demo roles. **Anyone with the URL can act as any role while enabled. Demos only; never enable on a public or production deployment.** Blank values are off; the backend always disables this feature when `APP_ENV=production` |
 | `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | – | SMTP login and the From address |
 | `SMTP_STARTTLS` / `SMTP_TIMEOUT` | `1` / `10` | Use STARTTLS; connection timeout in seconds |
 | `SMTP_REDIRECT_TO` | – | Sandbox: deliver every message to this one inbox, with the real recipient in the subject. Without it, mail to reserved demo domains (`*.example`) is skipped, not faked |
-| `NEXT_PUBLIC_DEMO_LOGIN` | – | `1` shows demo role shortcuts on the sign-in page (build-time). Off by default |
 | `FF_DEMO_MODE` | `1` dev / `0` production | Enables scripted demo scenarios (`demo:run`) |
 | `OLOSTEP_API_KEY` | – | Turns the Market Intelligence integration live (Olostep web research). Empty keeps it simulated |
 | `CRUSTDATA_API_KEY` | – | Turns the Crustdata company search tool live. Empty keeps it simulated (no data, no spend) |
