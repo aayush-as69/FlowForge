@@ -105,3 +105,28 @@ def api_stats(db: Session, org_id: int) -> dict:
         "p95_ms": round(at(int(n * 0.95) - 1)) if n >= 5 else None,
         "recent_failures": [{"path": p, "status": s, "ms": ms} for p, s, ms in failures],
     }
+
+
+def observability(db: Session, org_id: int, api_stats: dict) -> dict:
+    tool_rows = (db.query(AuditEvent.result, func.count())
+                 .filter(AuditEvent.org_id == org_id, AuditEvent.action.like("tool.%")).group_by(AuditEvent.result).all())
+    actors = db.query(AuditEvent.actor_type, func.count()).filter(AuditEvent.org_id == org_id).group_by(AuditEvent.actor_type).all()
+    org_exceptions = db.query(WorkflowException).join(Workflow, Workflow.id == WorkflowException.workflow_id).filter(Workflow.org_id == org_id)
+    exc_total = org_exceptions.count()
+    retries = org_exceptions.filter(WorkflowException.resolution.like("Automatic retry%")).count()
+    humans = (db.query(Approval).join(Workflow, Workflow.id == Approval.workflow_id)
+              .filter(Workflow.org_id == org_id, Approval.status != "pending").count())
+    stats = completed_stats(db, org_id)
+    return {
+        "workflow_execution": {
+            "completed": stats["total"],
+            "failed": db.query(Workflow).filter(Workflow.org_id == org_id, Workflow.status == "failed").count(),
+            "avg_duration_s": stats["avg"],
+            "p95_duration_s": stats["p95"],
+        },
+        "agent_actions": {t: c for t, c in actors},
+        "tool_calls": {r: c for r, c in tool_rows},
+        "exceptions": {"total": exc_total, "retries": retries},
+        "human_interventions": humans,
+        "api": api_stats,
+    }

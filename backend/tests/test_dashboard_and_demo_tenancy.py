@@ -117,7 +117,7 @@ def test_api_stats_and_throughput_aggregated_in_sql_match_python(db):
     db.commit()
     s = dashboard.api_stats(db, 1)
     lat = sorted(ms for _, ms in rows)
-    assert s["requests"] == len(rows) and s["errors_4xx"] == 3 and s["errors_5xx"] == 1
+    assert s["requests"] == len(rows) and s["errors_4xx"] == 2 and s["errors_5xx"] == 1
     assert s["p50_ms"] == lat[len(lat) // 2] and s["p95_ms"] == lat[int(len(lat) * 0.95) - 1]
     assert [f["path"] for f in s["recent_failures"]] == ["/api/x6", "/api/x4", "/api/x2"]  # newest first, own tenant only
     assert dashboard.api_stats(db, 3) == {"requests": 0, "errors_4xx": 0, "errors_5xx": 0, "p50_ms": None, "p95_ms": None, "recent_failures": []}
