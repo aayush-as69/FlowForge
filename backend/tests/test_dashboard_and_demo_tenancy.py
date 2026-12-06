@@ -113,7 +113,10 @@ def test_api_stats_and_throughput_aggregated_in_sql_match_python(db):
     rows = [(200, 10), (200, 20), (404, 30), (200, 40), (500, 50), (200, 60), (403, 70)]
     for i, (code, ms) in enumerate(rows):
         db.add(ApiMetric(path=f"/api/x{i}", status_code=code, duration_ms=ms, org_id=1))
-    db.add(ApiMetric(path="/api/other-tenant", status_code=500, duration_ms=999, org_id=2))
+    other = Organization(name="Other tenant")
+    db.add(other)
+    db.flush()
+    db.add(ApiMetric(path="/api/other-tenant", status_code=500, duration_ms=999, org_id=other.id))
     db.commit()
     s = dashboard.api_stats(db, 1)
     lat = sorted(ms for _, ms in rows)

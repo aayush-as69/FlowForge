@@ -74,7 +74,6 @@ def test_upgrade_from_an_older_revision_creates_missing_tables_and_indexes():
                      "DROP INDEX IF EXISTS flowforge.uq_workflows_request_id",
                      "DROP INDEX IF EXISTS flowforge.ix_workflows_org_status_created",
                      "DROP INDEX IF EXISTS flowforge.ix_audit_events_org_ts",
-                     "DROP INDEX IF EXISTS flowforge.ix_audit_events_org_action",
                      "DROP INDEX IF EXISTS flowforge.ix_api_metrics_org_id_id"):
             cur.execute(stmt)
         up = _alembic(url, "upgrade", "head")
@@ -85,8 +84,8 @@ def test_upgrade_from_an_older_revision_creates_missing_tables_and_indexes():
                     "and table_name='password_reset_tokens' and constraint_type='FOREIGN KEY'")
         assert cur.fetchone()[0] == 1
         cur.execute("select count(*) from pg_indexes where schemaname='flowforge' and indexname in "
-                    "('uq_workflows_request_id','ix_workflows_org_status_created','ix_audit_events_org_ts','ix_audit_events_org_action','ix_api_metrics_org_id_id')")
-        assert cur.fetchone()[0] == 5
+                    "('uq_workflows_request_id','ix_workflows_org_status_created','ix_audit_events_org_ts','ix_api_metrics_org_id_id')")
+        assert cur.fetchone()[0] == 4
         conn.close()
     finally:
         admin.cursor().execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
@@ -113,13 +112,12 @@ def test_new_indexes_can_serve_the_dashboard_and_audit_queries():
         cur.execute("BEGIN")  # DDL is transactional on PostgreSQL: remove the older single-column indexes, look at plans, roll back
         cur.execute("SELECT indexname FROM pg_indexes WHERE schemaname = 'flowforge' AND tablename IN ('workflows', 'audit_events', 'api_metrics') "
                     "AND indexdef NOT LIKE 'CREATE UNIQUE%' AND indexname NOT IN ('uq_workflows_request_id', 'ix_workflows_org_status_created', "
-                    "'ix_audit_events_org_ts', 'ix_audit_events_org_action', 'ix_api_metrics_org_id_id')")
+                    "'ix_audit_events_org_ts', 'ix_api_metrics_org_id_id')")
         for (older,) in cur.fetchall():
             cur.execute(f'DROP INDEX IF EXISTS flowforge."{older}"')
         checks = {
             "ix_workflows_org_status_created": "SELECT id FROM flowforge.workflows WHERE org_id = 1 AND status = 'completed' ORDER BY created_at DESC",
             "ix_audit_events_org_ts": "SELECT id FROM flowforge.audit_events WHERE org_id = 1 ORDER BY ts DESC LIMIT 14",
-            "ix_audit_events_org_action": "SELECT id FROM flowforge.audit_events WHERE org_id = 1 AND action = 'policy.evaluated'",
         }
         for index, sql in checks.items():
             cur.execute("EXPLAIN " + sql)

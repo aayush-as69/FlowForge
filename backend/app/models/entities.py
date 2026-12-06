@@ -255,7 +255,7 @@ class Integration(Base):
 
 class AuditEvent(Base):
     __tablename__ = "audit_events"
-    __table_args__ = (Index("ix_audit_events_org_ts", "org_id", "ts"), Index("ix_audit_events_org_action", "org_id", "action"))
+    __table_args__ = (Index("ix_audit_events_org_ts", "org_id", "ts"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
     workflow_id: Mapped[int | None] = mapped_column(_fk("workflows.id"), nullable=True, index=True)
