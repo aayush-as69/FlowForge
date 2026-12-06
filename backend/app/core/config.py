@@ -99,6 +99,8 @@ class Settings:
         self.crustdata_api_key = os.getenv("CRUSTDATA_API_KEY", "").strip()
         self.crustdata_base_url = os.getenv("CRUSTDATA_BASE_URL", "https://api.crustdata.com").strip().rstrip("/")
         self.crustdata_timeout = float(os.getenv("CRUSTDATA_TIMEOUT", "60"))
+        self.crustdata_max_credits_per_call = float(os.getenv("CRUSTDATA_MAX_CREDITS_PER_CALL", "10"))  # ceiling for one tool call
+        self.crustdata_daily_credits = float(os.getenv("CRUSTDATA_DAILY_CREDITS", "100"))  # per organisation, rolling 24 hours
         # A vendor unit price this far above/below the researched typical market price is flagged (never auto-blocked).
         self.market_tolerance_pct = float(os.getenv("MARKET_TOLERANCE_PCT", "25"))
         self.retry_backoff = float(os.getenv("FF_RETRY_BACKOFF", "0.8"))

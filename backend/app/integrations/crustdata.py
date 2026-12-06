@@ -68,6 +68,11 @@ class JobSearchResult(TypedDict, total=False):
     total_count: int | None
 
 
+class CreditBudgetExceeded(IntegrationError):
+    """Stopped before spending: the next call would take usage past the budget."""
+    code = "CREDIT_BUDGET_EXCEEDED"
+
+
 def configured() -> bool:
     return bool(settings.crustdata_api_key)
 

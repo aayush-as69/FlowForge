@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
-from app.integrations.crustdata import CrustdataClient, Filter, and_, cond
+from app.integrations.crustdata import CreditBudgetExceeded, CrustdataClient, Filter, and_, cond
 
 SEARCH_FIELDS = ["crustdata_company_id", "basic_info.name", "basic_info.primary_domain", "locations.headquarters",
                  "locations.city", "funding.last_round_type", "funding.last_round_amount_usd",
@@ -126,9 +126,13 @@ def plan_requests(*, city: str = "San Francisco", state_abbr: str = "CA", countr
 
 def find_leads(client: CrustdataClient, *, want: int = 10, city: str = "San Francisco", state_abbr: str = "CA",
                country: str = "USA", round_type: str = "series_a", months: int = 12, search_limit: int = 25,
-               max_credits: float = 30.0, person_fallback: bool = True, today: date | None = None) -> list[Lead]:
+               max_credits: float = 30.0, person_fallback: bool = True, today: date | None = None,
+               category_queries: list[str] | None = None) -> list[Lead]:
     since = (today or date.today()) - timedelta(days=round(months * 365 / 12))
-    categories = resolve_categories(client)
+    worst_search = round(search_limit * SEARCH_CREDITS, 2)
+    if client.credits_used + worst_search > max_credits:  # decided before any call is made
+        raise CreditBudgetExceeded(f"A search of up to {search_limit} companies can cost {worst_search:g} credits, over the {max_credits:g}-credit budget.")
+    categories = resolve_categories(client, category_queries or AI_CATEGORY_QUERIES)
     if not categories:
         raise RuntimeError("Crustdata returned no AI category values to filter on")
     companies: list[dict] = []
@@ -144,8 +148,8 @@ def find_leads(client: CrustdataClient, *, want: int = 10, city: str = "San Fran
     if not ids:
         return leads
     if client.credits_used + ENRICH_CREDITS * len(ids) > max_credits:
-        raise RuntimeError(f"Enriching {len(ids)} companies would pass the {max_credits:g}-credit budget "
-                           f"({client.credits_used:g} used so far). Raise --max-credits to continue.")
+        raise CreditBudgetExceeded(f"Enriching {len(ids)} companies would pass the {max_credits:g}-credit budget "
+                                   f"({client.credits_used:g} used so far). Raise the budget to continue.")
     founders = founders_from_enrich(client.company_enrich(company_ids=ids, fields=["people"]))
     for lead in leads:
         lead.founders = [f for f in founders.get(lead.company_id, []) if f.name or f.linkedin_url]

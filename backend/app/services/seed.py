@@ -110,6 +110,8 @@ INTEGRATIONS = [
     ("documents", "Document Storage", "Request archives and purchase order documents", "SharePoint (simulated)", ["Store document"]),
     ("market_intel", "Market Intelligence", "Live web research: market price benchmarks and vendor reputation signals",
      "Olostep (simulated until OLOSTEP_API_KEY is set)", ["Research market price", "Research vendor signals"]),
+    ("people_data", "Company & People Data", "Live company, funding, headcount and founder data for sourcing and due diligence",
+     "Crustdata (empty results until CRUSTDATA_API_KEY is set)", ["Find companies by funding round", "Enrich founders"]),
 ]
 
 

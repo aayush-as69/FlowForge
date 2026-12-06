@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import utcnow
-from app.integrations import olostep
+from app.integrations import crustdata, olostep
 from app.integrations.errors import IntegrationError, IntegrationTimeout, IntegrationUnavailable  # noqa: F401 - re-exported
 from app.models import Integration, Vendor
 
@@ -286,10 +286,69 @@ class MarketIntelAdapter(Adapter):
                 "notes": "Simulated from vendor catalogues; set OLOSTEP_API_KEY for live web research."}
 
 
+class PeopleDataAdapter(Adapter):
+    """Live company and people data through Crustdata (https://docs.crustdata.com) when ``CRUSTDATA_API_KEY`` is set.
+    Without a key it returns an empty, clearly labelled result: it never invents companies. Every call is bounded by a
+    per-call credit ceiling and an organisation-wide rolling 24-hour budget, both checked *before* anything is spent."""
+    key, base_latency = "people_data", 900
+    TOOL = "crustdata.find_companies"
+
+    @property
+    def live(self) -> bool:
+        return crustdata.configured()
+
+    def health(self) -> dict:
+        # No billable or unverified probe: when a key is set this only confirms configuration.
+        return super().health()
+
+    def credits_spent_today(self, org_id: int) -> float:
+        from app.models import ToolExecution, Workflow
+
+        since = utcnow() - timedelta(hours=24)
+        rows = (self.db.query(ToolExecution.output).join(Workflow, Workflow.id == ToolExecution.workflow_id)
+                .filter(Workflow.org_id == org_id, ToolExecution.tool_name == self.TOOL, ToolExecution.status == "completed",
+                        ToolExecution.completed_at >= since).all())
+        return round(sum(float((out or {}).get("credits_used") or 0) for (out,) in rows), 4)
+
+    def credit_ceiling(self, org_id: int, requested: float | None) -> float:
+        remaining = round(settings.crustdata_daily_credits - self.credits_spent_today(org_id), 4)
+        if remaining <= 0:
+            raise crustdata.CreditBudgetExceeded(
+                f"The {settings.crustdata_daily_credits:g}-credit daily Crustdata budget for this organisation is used up; it refills as calls age past 24 hours.")
+        return min(requested or settings.crustdata_max_credits_per_call, settings.crustdata_max_credits_per_call, remaining)
+
+    def find_companies(self, org_id: int, *, city: str = "San Francisco", state_abbr: str = "CA", country: str = "USA",
+                       round_type: str = "series_a", months: int = 12, want: int = 10, category_queries: list[str] | None = None,
+                       max_credits: float | None = None, idempotency_key: str | None = None) -> dict:
+        import re
+
+        from app.services import crustdata_leads as leads
+
+        if not (isinstance(city, str) and 0 < len(city) <= 80 and isinstance(round_type, str) and re.fullmatch(r"[a-z_]{1,40}", round_type)):
+            raise IntegrationError("find_companies needs a city (max 80 characters) and a round type like 'series_a'")
+        cats = [c for c in (category_queries or []) if isinstance(c, str) and c.strip()][:5] or None
+        want, months = max(1, min(int(want), 25)), max(1, min(int(months), 36))
+        base = {"query": {"city": city, "country": country, "round_type": round_type, "months": months, "want": want},
+                "idempotency_key": idempotency_key}
+        if not self.live:
+            return {**base, "delivery": "simulated", "companies": [], "count": 0, "credits_used": 0.0, "credits_estimated": False,
+                    "notes": "Crustdata is not configured (set CRUSTDATA_API_KEY), so no data was fetched."}
+        ceiling = self.credit_ceiling(org_id, max_credits)
+        client = crustdata.CrustdataClient()
+        search_limit = max(want, 15)
+        found = leads.find_leads(client, want=want, city=city, state_abbr=state_abbr, country=country, round_type=round_type,
+                                 months=months, search_limit=search_limit, max_credits=ceiling, category_queries=cats)
+        estimated = client.credits_used <= 0  # the API reports usage in X-Credits-Used; fall back to the worst case if it does not
+        used = leads.estimate_credits(search_limit, len(found)) if estimated else round(client.credits_used, 4)
+        return {**base, "delivery": "crustdata", "companies": [l.as_dict() for l in found], "count": len(found),
+                "credits_used": used, "credits_estimated": estimated, "credit_ceiling": ceiling,
+                "notes": "Search first, then enrich only the companies kept; founders are Crustdata's people.founders."}
+
+
 ADAPTER_CLASSES: dict[str, type[Adapter]] = {
     "erp": ERPAdapter, "accounting": AccountingAdapter, "hr": HRAdapter, "crm": CRMAdapter,
     "email": EmailAdapter, "vendor_db": VendorDBAdapter, "documents": DocumentStorageAdapter,
-    "market_intel": MarketIntelAdapter,
+    "market_intel": MarketIntelAdapter, "people_data": PeopleDataAdapter,
 }
 
 
@@ -320,5 +379,7 @@ def check_health(db: Session, row: Integration) -> Integration:
         row.mode = "live" if email_is_live() else "mock"
     elif row.key == "market_intel":
         row.mode = "live" if olostep.configured() else "mock"
+    elif row.key == "people_data":
+        row.mode = "live" if crustdata.configured() else "mock"
     row.last_checked_at = utcnow()
     return row

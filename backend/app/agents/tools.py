@@ -103,6 +103,12 @@ def _market_vendor(sctx, adapter, vendor_name, idempotency_key=None):
     return adapter.vendor_signals(vendor_name, idempotency_key=idempotency_key)
 
 
+@tool("crustdata.find_companies", "Find companies by city, funding round and recency, with round size, headcount and founders' LinkedIn (Crustdata; credit-budgeted)",
+      "people_data:read", "people_data")
+def _find_companies(sctx, adapter, idempotency_key=None, **args):
+    return adapter.find_companies(sctx.workflow.org_id, idempotency_key=idempotency_key, **args)
+
+
 @tool("accounting.release_payment", "Release a payment (destructive)", "payments:release", "accounting", destructive=True)
 def _pay(sctx, adapter, po_number, idempotency_key=None):
     return adapter.release_payment(po_number, idempotency_key=idempotency_key)

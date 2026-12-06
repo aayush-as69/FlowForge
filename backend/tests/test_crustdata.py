@@ -151,7 +151,7 @@ def test_budget_guard_stops_before_enriching():
         return httpx.Response(200, json={"companies": [company(i) for i in range(1, 6)]})
 
     c, _ = client_with(handler)
-    with pytest.raises(RuntimeError, match="budget"):
+    with pytest.raises(cd.CreditBudgetExceeded, match="budget"):
         leads.find_leads(c, want=5, max_credits=5.0)
 
 

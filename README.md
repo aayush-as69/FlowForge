@@ -44,6 +44,11 @@ AI-native automation that takes a whole business function from first input to fi
 >
 > **Sessions.** A password reset bumps the user's `session_version`, so every session issued earlier is rejected immediately. Request bodies are capped at 256 KB by counting streamed bytes, and stale login-throttle rows are purged with the other retention sweeps.
 
+### 🧲 Crustdata company search tool
+- **`crustdata.find_companies`** – an agent tool that finds companies by HQ city, funding round and recency (for example AI startups in San Francisco with a Series A in the last 12 months) and returns round size, headcount and founders' LinkedIn profiles, using a typed [Crustdata](https://docs.crustdata.com) client with retry and rate-limit handling
+- **Credit budget enforced** – every call has a per-call credit ceiling (`CRUSTDATA_MAX_CREDITS_PER_CALL`) and the organisation has a rolling 24-hour budget (`CRUSTDATA_DAILY_CREDITS`). Both are checked before anything is spent, and the call stops with `CREDIT_BUDGET_EXCEEDED` rather than overrun
+- **Audited like every tool** – scope `people_data:read` (not granted to the procurement agent unless a workflow opts in), idempotent replay with no second spend, and a `tool.crustdata.find_companies` audit event that records `credits_used`. Without `CRUSTDATA_API_KEY` it returns an empty, labelled result and never invents companies
+
 ### 🧯 Exceptions & humans in the loop
 - **Exception engine** – detect → classify → retry → auto-resolve → escalate to a human → record → resume
 - **Approval center** – approve, reject, modify or escalate, with RBAC and separation of duties
@@ -141,6 +146,8 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 | `NEXT_PUBLIC_DEMO_LOGIN` | – | `1` shows demo role shortcuts on the sign-in page (build-time). Off by default |
 | `FF_DEMO_MODE` | `1` dev / `0` production | Enables scripted demo scenarios (`demo:run`) |
 | `OLOSTEP_API_KEY` | – | Turns the Market Intelligence integration live (Olostep web research). Empty keeps it simulated |
+| `CRUSTDATA_API_KEY` | – | Turns the Crustdata company search tool live. Empty keeps it simulated (no data, no spend) |
+| `CRUSTDATA_MAX_CREDITS_PER_CALL` / `CRUSTDATA_DAILY_CREDITS` | `10` / `100` | Per-call credit ceiling and the organisation's rolling 24-hour budget |
 | `OLOSTEP_BASE_URL` / `OLOSTEP_TIMEOUT` | `https://api.olostep.com` / `45` | API endpoint and per-request timeout in seconds (research tasks take 3–30 s) |
 | `MARKET_TOLERANCE_PCT` | `25` | How far a vendor's unit price may sit from the researched market price before it is flagged |
 | `LLM_API_KEY` | – | Omit to use the heuristic extractor (`OPENAI_API_KEY` also works) |
