@@ -13,6 +13,7 @@ INDEXES = [
     ("workflows", "ix_workflows_org_status_created", ["org_id", "status", "created_at"], False),
     ("audit_events", "ix_audit_events_org_ts", ["org_id", "ts"], False),
     ("audit_events", "ix_audit_events_org_action", ["org_id", "action"], False),
+    ("api_metrics", "ix_api_metrics_org_id_id", ["org_id", "id"], False),
 ]
 
 

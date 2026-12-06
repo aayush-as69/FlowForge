@@ -302,6 +302,7 @@ class PasswordResetToken(Base):
 
 class ApiMetric(Base):
     __tablename__ = "api_metrics"
+    __table_args__ = (Index("ix_api_metrics_org_id_id", "org_id", "id"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     path: Mapped[str] = mapped_column(String(300))
