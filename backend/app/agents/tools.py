@@ -103,6 +103,30 @@ def _market_vendor(sctx, adapter, vendor_name, idempotency_key=None):
     return adapter.vendor_signals(vendor_name, idempotency_key=idempotency_key)
 
 
+@tool("crustdata.find_companies", "Find companies by city, funding round and recency, with round size, headcount and founders' LinkedIn (Crustdata; credit-budgeted)",
+      "people_data:read", "people_data")
+def _find_companies(sctx, adapter, idempotency_key=None, **args):
+    return adapter.find_companies(sctx.workflow.org_id, idempotency_key=idempotency_key, **args)
+
+
+@tool("crustdata.preview_contact_cost", "Worst-case credit cost of enriching people's contact details. Calls nothing and spends nothing",
+      "people_data:read", "people_data")
+def _preview_contacts(sctx, adapter, idempotency_key=None, **args):
+    return adapter.preview_contacts(sctx.workflow.org_id, idempotency_key=idempotency_key, **args)
+
+
+@tool("crustdata.enrich_contacts", "Fetch work email / phone for chosen people (Crustdata). Needs approved_credits covering the previewed worst case",
+      "people_data:contacts", "people_data")
+def _enrich_contacts(sctx, adapter, idempotency_key=None, **args):
+    return adapter.enrich_contacts(sctx.workflow.org_id, idempotency_key=idempotency_key, **args)
+
+
+@tool("crustdata.rank_by_hiring", "Rank companies by recent job-posting activity (counts only, credit-budgeted; Crustdata)",
+      "people_data:read", "people_data")
+def _rank_by_hiring(sctx, adapter, idempotency_key=None, **args):
+    return adapter.rank_by_hiring(sctx.workflow.org_id, idempotency_key=idempotency_key, **args)
+
+
 @tool("accounting.release_payment", "Release a payment (destructive)", "payments:release", "accounting", destructive=True)
 def _pay(sctx, adapter, po_number, idempotency_key=None):
     return adapter.release_payment(po_number, idempotency_key=idempotency_key)

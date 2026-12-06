@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import utcnow
-from app.integrations import olostep
+from app.integrations import crustdata, olostep
 from app.integrations.errors import IntegrationError, IntegrationTimeout, IntegrationUnavailable  # noqa: F401 - re-exported
 from app.models import Integration, Vendor
 
@@ -286,10 +286,131 @@ class MarketIntelAdapter(Adapter):
                 "notes": "Simulated from vendor catalogues; set OLOSTEP_API_KEY for live web research."}
 
 
+class PeopleDataAdapter(Adapter):
+    """Live company and people data through Crustdata (https://docs.crustdata.com) when ``CRUSTDATA_API_KEY`` is set.
+    Without a key it returns an empty, clearly labelled result: it never invents companies. Every call is bounded by a
+    per-call credit ceiling and an organisation-wide rolling 24-hour budget, both checked *before* anything is spent."""
+    key, base_latency = "people_data", 900
+    TOOL = "crustdata.find_companies"
+    CONTACT_TOOL = "crustdata.enrich_contacts"
+    HIRING_TOOL = "crustdata.rank_by_hiring"
+    SPENDING_TOOLS = (TOOL, CONTACT_TOOL, HIRING_TOOL)  # both draw on the same daily budget
+
+    @property
+    def live(self) -> bool:
+        return crustdata.configured()
+
+    def health(self) -> dict:
+        # No billable or unverified probe: when a key is set this only confirms configuration.
+        return super().health()
+
+    def credits_spent_today(self, org_id: int) -> float:
+        from app.models import ToolExecution, Workflow
+
+        since = utcnow() - timedelta(hours=24)
+        rows = (self.db.query(ToolExecution.output).join(Workflow, Workflow.id == ToolExecution.workflow_id)
+                .filter(Workflow.org_id == org_id, ToolExecution.tool_name.in_(self.SPENDING_TOOLS), ToolExecution.status == "completed",
+                        ToolExecution.completed_at >= since).all())
+        return round(sum(float((out or {}).get("credits_used") or 0) for (out,) in rows), 4)
+
+    def credit_ceiling(self, org_id: int, requested: float | None) -> float:
+        remaining = round(settings.crustdata_daily_credits - self.credits_spent_today(org_id), 4)
+        if remaining <= 0:
+            raise crustdata.CreditBudgetExceeded(
+                f"The {settings.crustdata_daily_credits:g}-credit daily Crustdata budget for this organisation is used up; it refills as calls age past 24 hours.")
+        return min(requested or settings.crustdata_max_credits_per_call, settings.crustdata_max_credits_per_call, remaining)
+
+    def find_companies(self, org_id: int, *, city: str = "San Francisco", state_abbr: str = "CA", country: str = "USA",
+                       round_type: str = "series_a", months: int = 12, want: int = 10, category_queries: list[str] | None = None,
+                       max_credits: float | None = None, idempotency_key: str | None = None) -> dict:
+        import re
+
+        from app.services import crustdata_leads as leads
+
+        if not (isinstance(city, str) and 0 < len(city) <= 80 and isinstance(round_type, str) and re.fullmatch(r"[a-z_]{1,40}", round_type)):
+            raise IntegrationError("find_companies needs a city (max 80 characters) and a round type like 'series_a'")
+        cats = [c for c in (category_queries or []) if isinstance(c, str) and c.strip()][:5] or None
+        want, months = max(1, min(int(want), 25)), max(1, min(int(months), 36))
+        base = {"query": {"city": city, "country": country, "round_type": round_type, "months": months, "want": want},
+                "idempotency_key": idempotency_key}
+        if not self.live:
+            return {**base, "delivery": "simulated", "companies": [], "count": 0, "credits_used": 0.0, "credits_estimated": False,
+                    "notes": "Crustdata is not configured (set CRUSTDATA_API_KEY), so no data was fetched."}
+        ceiling = self.credit_ceiling(org_id, max_credits)
+        client = crustdata.CrustdataClient()
+        search_limit = max(want, 15)
+        found = leads.find_leads(client, want=want, city=city, state_abbr=state_abbr, country=country, round_type=round_type,
+                                 months=months, search_limit=search_limit, max_credits=ceiling, category_queries=cats)
+        estimated = client.credits_used <= 0  # the API reports usage in X-Credits-Used; fall back to the worst case if it does not
+        used = leads.estimate_credits(search_limit, len(found)) if estimated else round(client.credits_used, 4)
+        return {**base, "delivery": "crustdata", "companies": [l.as_dict() for l in found], "count": len(found),
+                "credits_used": used, "credits_estimated": estimated, "credit_ceiling": ceiling,
+                "notes": "Search first, then enrich only the companies kept; founders are Crustdata's people.founders."}
+
+    def preview_contacts(self, org_id: int, *, profile_urls: list[str], types: list[str] | None = None, verified: bool = False,
+                         idempotency_key: str | None = None) -> dict:
+        """Cost only. Never calls Crustdata, so it works without a key and spends nothing."""
+        from app.services import crustdata_contacts as contacts
+
+        try:
+            plan = contacts.preview(profile_urls, types, verified)
+        except ValueError as exc:
+            raise IntegrationError(str(exc)) from exc
+        spent = self.credits_spent_today(org_id)
+        remaining = max(round(settings.crustdata_daily_credits - spent, 4), 0.0)
+        return {**plan.as_dict(), "credits_used": 0.0, "daily_credits_remaining": remaining,
+                "within_daily_budget": plan.worst_case <= remaining, "idempotency_key": idempotency_key,
+                "next_step": "Approve at least worst_case credits and call crustdata.enrich_contacts with approved_credits."}
+
+    def enrich_contacts(self, org_id: int, *, profile_urls: list[str], approved_credits: float | None = None,
+                        types: list[str] | None = None, verified: bool = False, idempotency_key: str | None = None) -> dict:
+        from app.services import crustdata_contacts as contacts
+
+        try:
+            plan = contacts.preview(profile_urls, types, verified)
+        except ValueError as exc:
+            raise IntegrationError(str(exc)) from exc
+        base = {"idempotency_key": idempotency_key}
+        if not self.live:
+            return {**base, "delivery": "simulated", "preview": plan.as_dict(), "contacts": [], "matched": 0, "credits_used": 0.0,
+                    "credits_estimated": False, "notes": "Crustdata is not configured (set CRUSTDATA_API_KEY), so no contacts were fetched."}
+        remaining = round(settings.crustdata_daily_credits - self.credits_spent_today(org_id), 4)
+        if plan.worst_case > remaining:  # the approval can be generous; the organisation's day budget still decides
+            raise crustdata.CreditBudgetExceeded(
+                f"Contact enrichment could cost up to {plan.worst_case:g} credits but only {max(remaining, 0):g} of the "
+                f"{settings.crustdata_daily_credits:g}-credit daily budget is left. Nothing was spent.")
+        out = contacts.enrich(crustdata.CrustdataClient(), profile_urls, approved_credits=approved_credits, types=types, verified=verified)
+        return {**base, "delivery": "crustdata", **out}
+
+    def rank_by_hiring(self, org_id: int, *, companies: list[dict], days: int = 30, category: str | None = None,
+                       max_credits: float | None = None, idempotency_key: str | None = None) -> dict:
+        """``companies`` is a list of ``{"company_id": int, "name": str}``. Counts only: no listing rows are fetched."""
+        from app.services import crustdata_hiring as hiring
+
+        names = {}
+        for c in companies or []:
+            cid = hiring.clean_ids([c.get("company_id") if isinstance(c, dict) else None])
+            if cid:
+                names[cid[0]] = str(c.get("name"))[:120] if c.get("name") else None
+        if not names:
+            raise IntegrationError("rank_by_hiring needs companies like {'company_id': 123, 'name': 'Acme'}")
+        if len(names) > 500:
+            raise IntegrationError("rank_by_hiring takes at most 500 companies per call")
+        if category is not None and not (isinstance(category, str) and 0 < len(category) <= 80):
+            raise IntegrationError("category must be a short string such as 'Engineering'")
+        base = {"idempotency_key": idempotency_key}
+        if not self.live:
+            return {**base, "delivery": "simulated", "ranking": [], "credits_used": 0.0,
+                    "notes": "Crustdata is not configured (set CRUSTDATA_API_KEY), so no hiring data was fetched."}
+        ceiling = self.credit_ceiling(org_id, max_credits)
+        out = hiring.rank_by_hiring(crustdata.CrustdataClient(), names, days=days, category=category, max_credits=ceiling)
+        return {**base, "delivery": "crustdata", **out, "credit_ceiling": ceiling}
+
+
 ADAPTER_CLASSES: dict[str, type[Adapter]] = {
     "erp": ERPAdapter, "accounting": AccountingAdapter, "hr": HRAdapter, "crm": CRMAdapter,
     "email": EmailAdapter, "vendor_db": VendorDBAdapter, "documents": DocumentStorageAdapter,
-    "market_intel": MarketIntelAdapter,
+    "market_intel": MarketIntelAdapter, "people_data": PeopleDataAdapter,
 }
 
 
@@ -320,5 +441,7 @@ def check_health(db: Session, row: Integration) -> Integration:
         row.mode = "live" if email_is_live() else "mock"
     elif row.key == "market_intel":
         row.mode = "live" if olostep.configured() else "mock"
+    elif row.key == "people_data":
+        row.mode = "live" if crustdata.configured() else "mock"
     row.last_checked_at = utcnow()
     return row

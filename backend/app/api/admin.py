@@ -7,7 +7,7 @@ from app.api import serializers as ser
 from app.core.db import get_db, utcnow
 from app.core.security import require
 from app.core.config import settings
-from app.integrations import olostep
+from app.integrations import crustdata, olostep
 from app.integrations.adapters import check_health, email_is_live
 from app.models import AuditEvent, BusinessFunction, Integration, Policy, Vendor, Workflow
 from app.schemas.api import IntegrationUpdate, PolicyUpdate, SimulateIn, VendorUpdate
@@ -97,8 +97,9 @@ def update_vendor(vid: int, body: VendorUpdate, db: Session = Depends(get_db), u
 
 
 def ser_integration(i: Integration) -> dict:
-    live = (i.key == "email" and email_is_live()) or (i.key == "market_intel" and olostep.configured())
-    provider = f"SMTP ({settings.smtp_host})" if i.key == "email" and live else "Olostep (live web research)" if i.key == "market_intel" and live else i.provider
+    live = (i.key == "email" and email_is_live()) or (i.key == "market_intel" and olostep.configured()) or (i.key == "people_data" and crustdata.configured())
+    provider = (f"SMTP ({settings.smtp_host})" if i.key == "email" and live else "Olostep (live web research)" if i.key == "market_intel" and live
+                else "Crustdata (live company and people data)" if i.key == "people_data" and live else i.provider)
     return {"id": i.id, "key": i.key, "name": i.name, "description": i.description,
             "provider": provider, "mode": "live" if live else i.mode,
             "status": i.status, "latency_ms": i.latency_ms, "last_checked_at": i.last_checked_at, "capabilities": i.capabilities,
