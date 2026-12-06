@@ -159,7 +159,7 @@ export default function WorkflowPage() {
         <Card className="mb-4 border-emerald-200 bg-emerald-50/50 ff-enter">
           <div className="flex flex-wrap items-start gap-4 p-4">
             <div className="grid size-9 place-items-center rounded-full bg-emerald-500 text-white">✓</div>
-            <div className="min-w-0 flex-1"><div className="text-sm font-semibold text-emerald-900">Procurement complete</div><p className="mt-0.5 text-sm text-emerald-900/90">{wf.outcome}</p></div>
+            <div className="min-w-0 flex-1"><div className="text-sm font-semibold text-emerald-900">{titleCase(wf.function_key)} complete</div><p className="mt-0.5 text-sm text-emerald-900/90">{wf.outcome}</p></div>
             {wf.purchase_order && <div className="text-right text-xs text-slate-600"><div className="font-mono text-sm font-semibold text-slate-900">{wf.purchase_order.po_number}</div><div>{wf.purchase_order.vendor} · {inr(wf.purchase_order.total)}</div><div>ERP {wf.purchase_order.erp_ref}</div></div>}
           </div>
         </Card>

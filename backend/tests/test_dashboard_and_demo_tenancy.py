@@ -101,3 +101,34 @@ def test_functions_endpoint_uses_a_constant_number_of_queries(db):
         event.remove(database.engine, "before_cursor_execute", listener)
     assert r.status_code == 200 and r.json()
     assert len([s for s in statements if "FROM workflows" in s]) <= 1
+
+
+def test_api_stats_and_throughput_aggregated_in_sql_match_python(db):
+    from datetime import timedelta
+
+    from app.core.db import utcnow
+    from app.models import ApiMetric
+
+    seed.seed_history(db)
+    rows = [(200, 10), (200, 20), (404, 30), (200, 40), (500, 50), (200, 60), (403, 70)]
+    for i, (code, ms) in enumerate(rows):
+        db.add(ApiMetric(path=f"/api/x{i}", status_code=code, duration_ms=ms, org_id=1))
+    other = Organization(name="Other tenant")
+    db.add(other)
+    db.flush()
+    db.add(ApiMetric(path="/api/other-tenant", status_code=500, duration_ms=999, org_id=other.id))
+    db.commit()
+    s = dashboard.api_stats(db, 1)
+    lat = sorted(ms for _, ms in rows)
+    assert s["requests"] == len(rows) and s["errors_4xx"] == 2 and s["errors_5xx"] == 1
+    assert s["p50_ms"] == lat[len(lat) // 2] and s["p95_ms"] == lat[int(len(lat) * 0.95) - 1]
+    assert [f["path"] for f in s["recent_failures"]] == ["/api/x6", "/api/x4", "/api/x2"]  # newest first, own tenant only
+    assert dashboard.api_stats(db, 3) == {"requests": 0, "errors_4xx": 0, "errors_5xx": 0, "p50_ms": None, "p95_ms": None, "recent_failures": []}
+
+    start_of_day = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    expected: dict[str, int] = {}
+    for w in db.query(Workflow).filter(Workflow.org_id == 1, Workflow.status == "completed", Workflow.completed_at >= start_of_day - timedelta(days=6)):
+        key = w.completed_at.date().isoformat()
+        expected[key] = expected.get(key, 0) + 1
+    got = {p["date"]: p["completed"] for p in dashboard.summary(db, 1)["throughput"]}
+    assert {k: v for k, v in got.items() if v} == expected

@@ -8,11 +8,11 @@ from sqlalchemy.orm import Session
 from app.api.serializers import ser_user
 from app.core.config import settings
 from app.core.db import get_db
-from app.core.security import (ALL_PERMISSIONS, COOKIE_NAME, PERMISSIONS, check_ip_throttle, client_ip, clear_throttle, create_token,
+from app.core.security import (ALL_PERMISSIONS, COOKIE_NAME, PERMISSIONS, check_ip_throttle, client_ip, clear_throttle, count_hit, create_token,
                                decode_token, get_current_user, has_permission, hash_password, normalise_email, rate_limit_check, record_ip_failure, throttle_login, verify_password, extract_token)
 from app.core.db import utcnow
 from app.integrations.adapters import EmailAdapter, IntegrationError, email_is_live
-from app.models import PasswordResetToken, RevokedToken, User
+from app.models import Organization, PasswordResetToken, RevokedToken, User
 from app.schemas.api import ForgotIn, LoginIn, ResetIn
 from app.services import audit
 
@@ -89,8 +89,10 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 
 
 @router.get("/me")
-def me(user: User = Depends(get_current_user)):
-    return {"user": ser_user(user), "permissions": _permissions(user.role)}
+def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    org = db.get(Organization, user.org_id)
+    return {"user": ser_user(user), "permissions": _permissions(user.role), "org_name": org.name if org else None,
+            "api_docs": settings.app_env not in {"production", "prod"}}
 
 
 @router.post("/demo-login")
@@ -126,11 +128,14 @@ def _send_reset_email(email: str, name: str, token: str) -> None:
 
 
 @router.post("/forgot")
-def forgot_password(body: ForgotIn, background: BackgroundTasks, db: Session = Depends(get_db)):
+def forgot_password(body: ForgotIn, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     """Always answers the same way, so it cannot be used to find out which addresses have accounts."""
     reply = {"ok": True, "message": "If that address has an account, a reset link is on its way."}
     if not password_reset_available():
         raise HTTPException(status_code=404, detail="Password reset by email is not set up. Ask your administrator.")
+    # Counted before the account lookup so known and unknown addresses are limited identically.
+    count_hit(db, f"forgot:ip:{client_ip(request)}", settings.forgot_ip_limit, 3600)
+    count_hit(db, "forgot:all", settings.forgot_global_limit, 3600)
     email = normalise_email(body.email)
     user = db.query(User).filter(User.email == email, User.is_active.is_(True)).first()
     if user is None:

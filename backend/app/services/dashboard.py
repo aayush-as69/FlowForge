@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import timedelta
 
-from sqlalchemy import exists, func
+from sqlalchemy import Date, case, cast, exists, func, select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
@@ -16,7 +15,7 @@ def _seconds_between(db: Session, start, end):
     return func.extract("epoch", end - start)
 
 
-def completed_stats(db: Session, org_id: int) -> dict:
+def completed_stats(db: Session, org_id: int, *, percentile: bool = True) -> dict:
     """Totals, automation share and duration stats for completed workflows, computed by the database."""
     done = [Workflow.org_id == org_id, Workflow.status == "completed"]
     total = db.query(func.count(Workflow.id)).filter(*done).scalar() or 0
@@ -26,7 +25,7 @@ def completed_stats(db: Session, org_id: int) -> dict:
     timed = [*done, Workflow.started_at.isnot(None), Workflow.completed_at.isnot(None)]
     n, avg = db.query(func.count(Workflow.id), func.avg(secs)).filter(*timed).one()
     p95 = None
-    if n >= 5:  # the 95th percentile row, fetched with ORDER BY/OFFSET rather than loading every duration
+    if percentile and n >= 5:  # the 95th percentile row, fetched with ORDER BY/OFFSET rather than loading every duration
         p95 = db.query(secs).filter(*timed).order_by(secs).offset(int(n * 0.95) - 1).limit(1).scalar()
     return {"total": total, "automated": automated, "avg": round(float(avg), 1) if avg is not None else None,
             "p95": round(float(p95), 1) if p95 is not None else None}
@@ -47,15 +46,15 @@ def summary(db: Session, org_id: int) -> dict:
     open_exc = (db.query(WorkflowException).join(Workflow, Workflow.id == WorkflowException.workflow_id)
                 .filter(Workflow.org_id == org_id, WorkflowException.status.in_(OPEN_EXC)).count())
 
-    stats = completed_stats(db, org_id)
+    stats = completed_stats(db, org_id, percentile=False)  # the summary never shows p95, so skip its sort
     rate = round(stats["automated"] / stats["total"] * 100) if stats["total"] else 0
 
-    day_counts: dict[str, int] = defaultdict(int)
-    window = (db.query(Workflow.completed_at)  # only the last seven days of completions, never the whole history
-              .filter(Workflow.org_id == org_id, Workflow.status == "completed",
-                      Workflow.completed_at >= start_of_day - timedelta(days=6)))
-    for (completed_at,) in window:
-        day_counts[completed_at.date().isoformat()] += 1
+    # Counted per UTC day by the database over the last seven days only, so no completion rows are loaded.
+    day = (cast(func.timezone("UTC", Workflow.completed_at), Date) if db.get_bind().dialect.name == "postgresql"
+           else func.date(Workflow.completed_at))
+    day_counts = {str(d)[:10]: c for d, c in
+                  db.query(day, func.count()).filter(Workflow.org_id == org_id, Workflow.status == "completed",
+                                                     Workflow.completed_at >= start_of_day - timedelta(days=6)).group_by(day).all()}
     series = [{"date": (start_of_day + timedelta(days=i - 6)).date().isoformat(),
                "completed": day_counts.get((start_of_day + timedelta(days=i - 6)).date().isoformat(), 0)} for i in range(7)]
 
@@ -86,27 +85,29 @@ def summary(db: Session, org_id: int) -> dict:
 
 
 def api_stats(db: Session, org_id: int) -> dict:
-    """Calculate observability from only the authenticated organisation's request metrics."""
-    rows = (db.query(ApiMetric).filter(ApiMetric.org_id == org_id)
-            .order_by(ApiMetric.id.desc()).limit(5000).all())
-    lat = sorted(r.duration_ms for r in rows)
-    failures = [r for r in rows if r.status_code >= 400]
+    """Calculate observability from only the authenticated organisation's latest 5000 request metrics, in SQL."""
+    latest = db.query(ApiMetric.id).filter(ApiMetric.org_id == org_id).order_by(ApiMetric.id.desc()).limit(5000).subquery()
+    in_window = ApiMetric.id.in_(select(latest.c.id))
+    n, e4, e5 = db.query(func.count(ApiMetric.id),
+                         func.coalesce(func.sum(case((ApiMetric.status_code.between(400, 499), 1), else_=0)), 0),
+                         func.coalesce(func.sum(case((ApiMetric.status_code >= 500, 1), else_=0)), 0)).filter(in_window).one()
+
+    def at(offset: int):  # the value at a sorted position, fetched with ORDER BY/OFFSET instead of sorting in Python
+        return db.query(ApiMetric.duration_ms).filter(in_window).order_by(ApiMetric.duration_ms).offset(offset).limit(1).scalar()
+
+    failures = (db.query(ApiMetric.path, ApiMetric.status_code, ApiMetric.duration_ms)
+                .filter(in_window, ApiMetric.status_code >= 400).order_by(ApiMetric.id.desc()).limit(15).all())
     return {
-        "requests": len(rows),
-        "errors_4xx": sum(400 <= r.status_code < 500 for r in rows),
-        "errors_5xx": sum(r.status_code >= 500 for r in rows),
-        "p50_ms": round(lat[len(lat) // 2]) if lat else None,
-        "p95_ms": round(lat[int(len(lat) * 0.95) - 1]) if len(lat) >= 5 else None,
-        "recent_failures": [{"path": r.path, "status": r.status_code, "ms": r.duration_ms} for r in failures[:15]],
+        "requests": n,
+        "errors_4xx": int(e4),
+        "errors_5xx": int(e5),
+        "p50_ms": round(at(n // 2)) if n else None,
+        "p95_ms": round(at(int(n * 0.95) - 1)) if n >= 5 else None,
+        "recent_failures": [{"path": p, "status": s, "ms": ms} for p, s, ms in failures],
     }
 
 
 def observability(db: Session, org_id: int, api_stats: dict) -> dict:
-    step_events = db.query(AuditEvent.action, AuditEvent.duration_ms).filter(
-        AuditEvent.org_id == org_id, AuditEvent.action.like("step.%"), AuditEvent.duration_ms.isnot(None)).all()
-    by_step: dict[str, list[int]] = defaultdict(list)
-    for action, ms in step_events:
-        by_step[action].append(ms)
     tool_rows = (db.query(AuditEvent.result, func.count())
                  .filter(AuditEvent.org_id == org_id, AuditEvent.action.like("tool.%")).group_by(AuditEvent.result).all())
     actors = db.query(AuditEvent.actor_type, func.count()).filter(AuditEvent.org_id == org_id).group_by(AuditEvent.actor_type).all()

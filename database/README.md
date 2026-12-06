@@ -1,7 +1,6 @@
 # Database
 
-FlowForge's tables live in the Postgres schema **`flowforge`** and are created/maintained by the Python backend
-(`backend/app/models/entities.py`, `Base.metadata.create_all` on start-up). Keeping them in their own schema keeps the application-owned tables isolated from other Postgres objects.
+FlowForge's tables live in the Postgres schema **`flowforge`** and are defined in `backend/app/models/entities.py`. Development and tests build them with `Base.metadata.create_all`; production applies the Alembic migrations in `backend/alembic/versions` (`alembic upgrade head`) and never calls `create_all`. Keeping them in their own schema keeps the application-owned tables isolated from other Postgres objects.
 
 | Table | Entity |
 |---|---|
@@ -18,5 +17,5 @@ FlowForge's tables live in the Postgres schema **`flowforge`** and are created/m
 | audit_events | AuditEvent – timestamp, actor, action, input, output, result, reason, status |
 | purchase_orders | PurchaseOrder |
 
-Inspect: `psql $DATABASE_URL -c '\dt flowforge.*'`. Demo data is seeded automatically on first start
-(set `FF_SEED=0` to skip the historical workflows).
+Inspect: `psql $DATABASE_URL -c '\dt flowforge.*'`. Demo users and history are created only when `FF_SEED=1` (off by default).
+Also present, not listed above: password_reset_tokens, login_throttles, revoked_tokens, workflow_definitions (data-defined functions and the Workflow Builder), tool_executions (idempotency ledger), api_metrics. One workflow per request is enforced by a unique index on `workflows.request_id`.

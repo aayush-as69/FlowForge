@@ -2,7 +2,7 @@
 genuinely schemaless payloads (step I/O, supporting data, rule parameters)."""
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import SCHEMA, Base, utcnow
@@ -117,6 +117,10 @@ class Request(Base):
 
 class Workflow(Base):
     __tablename__ = "workflows"
+    # One request can only ever have one workflow (NULL request_id, e.g. builder runs, is unrestricted): this is what
+    # makes a double-click or retried execute call safe even if two of them get past the status check together.
+    __table_args__ = (Index("uq_workflows_request_id", "request_id", unique=True),
+                      Index("ix_workflows_org_status_created", "org_id", "status", "created_at"))
     id: Mapped[int] = mapped_column(primary_key=True)
     org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
     function_key: Mapped[str] = mapped_column(String(50), index=True)
@@ -251,6 +255,7 @@ class Integration(Base):
 
 class AuditEvent(Base):
     __tablename__ = "audit_events"
+    __table_args__ = (Index("ix_audit_events_org_ts", "org_id", "ts"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
     workflow_id: Mapped[int | None] = mapped_column(_fk("workflows.id"), nullable=True, index=True)
@@ -297,6 +302,7 @@ class PasswordResetToken(Base):
 
 class ApiMetric(Base):
     __tablename__ = "api_metrics"
+    __table_args__ = (Index("ix_api_metrics_org_id_id", "org_id", "id"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     path: Mapped[str] = mapped_column(String(300))

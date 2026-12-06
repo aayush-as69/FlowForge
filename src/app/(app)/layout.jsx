@@ -23,11 +23,13 @@ const NAV = [
 ];
 
 function Shell({ children }) {
-  const { user, loading, error, can, logout } = useAuth();
+  const { user, loading, error, can, logout, orgName } = useAuth();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const summary = useApi(user ? "/dashboard/summary" : null, { interval: 6000 });
   const m = summary.data?.metrics;
+  const systems = summary.data?.integrations || [];
+  const unhealthy = systems.filter((i) => i.status !== "connected").length;
 
   if (loading) return <div className="grid min-h-screen place-items-center text-slate-500"><Spinner className="size-6" /></div>;
   if (error) return <div className="mx-auto max-w-lg pt-24"><ErrorState error={error} title="Could not load your session" onRetry={() => window.location.reload()} /></div>;
@@ -60,7 +62,7 @@ function Shell({ children }) {
         </Link>
         {nav}
         <div className="border-t border-white/10 p-3">
-          <div className="flex items-center gap-2 px-1 text-xs text-slate-400"><Dot tone="green" pulse /> All systems operational</div>
+          {summary.data && <div className="flex items-center gap-2 px-1 text-xs text-slate-400"><Dot tone={unhealthy ? "amber" : "green"} pulse={!unhealthy} /> {unhealthy ? `${unhealthy} of ${systems.length} systems need attention` : "All systems operational"}</div>}
         </div>
       </aside>
       {open && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setOpen(false)} />}
@@ -68,7 +70,7 @@ function Shell({ children }) {
         <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur">
           <div className="flex items-center gap-3">
             <button className="rounded p-1 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="Open navigation" onClick={() => setOpen(true)}>☰</button>
-            <span className="hidden text-xs text-slate-500 sm:inline"><span className="font-medium text-slate-700">Meridian Industries</span></span>
+            {orgName && <span className="hidden text-xs text-slate-500 sm:inline"><span className="font-medium text-slate-700">{orgName}</span></span>}
           </div>
           <div className="flex items-center gap-3">
             <div className="text-right leading-tight">

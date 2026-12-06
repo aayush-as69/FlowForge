@@ -5,7 +5,9 @@ completion criteria. State is persisted after every transition, so a workflow ca
 an interruption (see runner.resume_interrupted)."""
 from __future__ import annotations
 
+import logging
 import time
+import uuid
 
 from sqlalchemy.orm import Session
 
@@ -18,6 +20,8 @@ from app.workflows import registry
 from app.workflows.types import FlowException, StepContext, StepResult, WorkflowDefinition
 
 DONE = {"completed", "resolved", "skipped"}
+
+logger = logging.getLogger(__name__)
 
 
 def create_workflow(db: Session, definition: WorkflowDefinition, *, org_id: int, title: str, request=None,
@@ -126,9 +130,13 @@ def _execute(db: Session, wf: Workflow, definition: WorkflowDefinition, step: Wo
     except FlowException as fe:
         db.commit()  # keep context the handler recorded before raising
         return _on_exception(sctx, fe)
-    except Exception as exc:  # noqa: BLE001 - classified by the exception engine
+    except Exception:  # noqa: BLE001 - classified by the exception engine
         db.rollback()
-        return _on_exception(sctx, FlowException("UNEXPECTED_ERROR", f"{type(exc).__name__}: {exc}"))
+        # The raw message can carry SQL, provider errors or paths, and these fields are shown to tenant users.
+        # Show a reference instead and keep the detail in the server log.
+        ref = uuid.uuid4().hex[:8]
+        logger.error("Unexpected error in step %s of workflow %s (ref %s)", step.key, wf.id, ref, exc_info=True)
+        return _on_exception(sctx, FlowException("UNEXPECTED_ERROR", f"Unexpected internal error (reference {ref}); details are in the server log."))
     return _apply(sctx, result, int((time.perf_counter() - t0) * 1000))
 
 

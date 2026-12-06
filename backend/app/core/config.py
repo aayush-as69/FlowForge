@@ -92,6 +92,8 @@ class Settings:
         # Base URL used in password reset links (Render provides RENDER_EXTERNAL_URL). Never taken from request headers.
         self.app_url = (os.getenv("APP_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
         self.password_reset_minutes = int(os.getenv("PASSWORD_RESET_MINUTES", "30"))
+        self.forgot_ip_limit = int(os.getenv("FORGOT_IP_LIMIT", "10"))  # reset requests per client IP per hour
+        self.forgot_global_limit = int(os.getenv("FORGOT_GLOBAL_LIMIT", "200"))  # and across all clients, to cap outbound mail
         # Olostep live web research (market price benchmarks, vendor signals). Leave the key empty to stay simulated.
         self.olostep_api_key = os.getenv("OLOSTEP_API_KEY", "").strip()
         self.olostep_base_url = os.getenv("OLOSTEP_BASE_URL", "https://api.olostep.com").strip().rstrip("/")
