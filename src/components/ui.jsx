@@ -1,5 +1,7 @@
 "use client";
+import { ArrowDownRight, ArrowUpRight, CircleAlert, CircleCheck, Info, Search, X } from "lucide-react";
 import Link from "next/link";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 export const cn = (...c) => c.filter(Boolean).join(" ");
 
@@ -15,7 +17,7 @@ const TONES = {
 
 export function Badge({ tone = "slate", children, className }) {
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset", TONES[tone], className)}>
+    <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset", TONES[tone], className)}>
       {children}
     </span>
   );
@@ -41,10 +43,10 @@ export function Dot({ tone = "green", pulse }) {
 }
 
 export function Button({ variant = "secondary", size = "md", className, href, loading, children, ...props }) {
-  const base = "inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap";
+  const base = "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-all duration-150 active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap";
   const sizes = { sm: "h-7 px-2.5 text-xs", md: "h-9 px-3.5 text-sm", lg: "h-11 px-5 text-sm" };
   const variants = {
-    primary: "bg-accent-600 text-white hover:bg-accent-700 shadow-sm",
+    primary: "bg-accent-600 text-white hover:bg-accent-700 shadow-sm hover:shadow",
     secondary: "bg-white text-slate-800 ring-1 ring-inset ring-slate-300 hover:bg-slate-50",
     danger: "bg-white text-red-700 ring-1 ring-inset ring-red-200 hover:bg-red-50",
     success: "bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm",
@@ -66,7 +68,7 @@ export function Spinner({ className }) {
 }
 
 export function Card({ className, children, ...rest }) {
-  return <section className={cn("rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04)]", className)} {...rest}>{children}</section>;
+  return <section className={cn("min-w-0 rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04)]", className)} {...rest}>{children}</section>;
 }
 
 export function CardHeader({ title, subtitle, action, className }) {
@@ -94,16 +96,36 @@ export function PageHeader({ title, subtitle, actions, eyebrow }) {
   );
 }
 
-export function Stat({ label, value, hint, tone = "slate", href }) {
+/** Percentage change since the previous period. `good` says whether an increase is good news (it is not for failures). */
+export function Delta({ pct, label, good = true }) {
+  if (pct === null || pct === undefined || !Number.isFinite(pct)) return null;
+  const up = pct > 0, flat = pct === 0;
+  const Icon = up ? ArrowUpRight : ArrowDownRight;
+  const tone = flat ? "text-slate-500" : up === good ? "text-emerald-600" : "text-red-600";
+  return (
+    <span className={cn("tnum inline-flex items-center gap-0.5 text-xs font-medium", tone)}>
+      {!flat && <Icon aria-hidden="true" className="size-3.5" strokeWidth={2} />}
+      {flat ? "0%" : `${up ? "+" : ""}${Math.round(pct)}%`}
+      {label && <span className="ml-1 font-normal text-slate-500">{label}</span>}
+    </span>
+  );
+}
+
+export function Stat({ label, value, hint, tone = "slate", href, icon: Icon, delta }) {
   const tones = { slate: "text-slate-900", amber: "text-amber-700", red: "text-red-700", green: "text-emerald-700", blue: "text-accent-700" };
+  const chips = { slate: "bg-slate-100 text-slate-500", amber: "bg-amber-50 text-amber-600", red: "bg-red-50 text-red-600", green: "bg-emerald-50 text-emerald-600", blue: "bg-accent-50 text-accent-600" };
   const body = (
-    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,.04)] transition-colors hover:border-slate-300">
-      <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</div>
-      <div className={cn("tnum mt-1 text-2xl font-semibold tracking-tight", tones[tone])}>{value}</div>
-      {hint && <div className="mt-0.5 text-xs text-slate-500">{hint}</div>}
+    <div className={cn("h-full rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,.04)] transition-all duration-150",
+      href && "hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md")}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</div>
+        {Icon && <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", chips[tone])}><Icon aria-hidden="true" className="size-3.5" strokeWidth={2} /></span>}
+      </div>
+      <div className={cn("tnum mt-1.5 text-2xl font-semibold tracking-tight", tones[tone])}>{value}</div>
+      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">{delta && <Delta {...delta} />}{hint && <span>{hint}</span>}</div>
     </div>
   );
-  return href ? <Link href={href}>{body}</Link> : body;
+  return href ? <Link href={href} className="block h-full rounded-xl">{body}</Link> : body;
 }
 
 export function Skeleton({ className }) {
@@ -120,7 +142,7 @@ export function LoadingBlock({ rows = 4 }) {
 
 export function ErrorState({ error, onRetry, title = "Something went wrong" }) {
   return (
-    <div role="alert" className="m-4 rounded-md border border-red-200 bg-red-50 p-4 text-sm">
+    <div role="alert" className="m-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm">
       <div className="font-medium text-red-800">{title}</div>
       <p className="mt-1 text-red-700">{error?.message || "Unexpected error."}</p>
       <p className="mt-1 text-xs text-red-600/80">{error?.status === 403 ? "Your role does not have access to this area." : "Nothing was lost — you can retry safely."}</p>
@@ -129,10 +151,10 @@ export function ErrorState({ error, onRetry, title = "Something went wrong" }) {
   );
 }
 
-export function EmptyState({ title, hint, action }) {
+export function EmptyState({ title, hint, action, icon }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
-      <div className="mb-3 grid size-9 place-items-center rounded-full bg-slate-100 text-slate-400">○</div>
+      <div className="mb-3 grid size-10 place-items-center rounded-full bg-slate-100 text-slate-400">{icon || "○"}</div>
       <div className="text-sm font-medium text-slate-800">{title}</div>
       {hint && <p className="mt-1 max-w-sm text-xs text-slate-500">{hint}</p>}
       {action && <div className="mt-3">{action}</div>}
@@ -206,4 +228,105 @@ export function Field({ label, hint, error, children }) {
       {error && <span className="mt-1 block text-[11px] text-red-600">{error}</span>}
     </label>
   );
+}
+
+export function SearchInput({ value, onChange, placeholder = "Search…", className, label = "Search" }) {
+  return (
+    <div className={cn("relative", className)}>
+      <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+      <input type="search" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={cn(inputCls, "pl-8")} />
+    </div>
+  );
+}
+
+export function Avatar({ name = "", size = "md", className }) {
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase() || "?";
+  return (
+    <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent-500 to-accent-700 font-semibold text-white",
+      size === "sm" ? "size-7 text-[11px]" : "size-8 text-xs", className)}>{initials}</span>
+  );
+}
+
+/** Modal dialog: closes on Esc or backdrop click, locks page scroll, returns focus, and focuses its first control. */
+export function Modal({ open, onClose, title, description, children, footer, size = "md" }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const previous = document.activeElement;
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose?.();
+      if (e.key === "Tab" && ref.current) {
+        const items = [...ref.current.querySelectorAll('a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex="-1"])')];
+        if (!items.length) return;
+        const first = items[0], last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    ref.current?.querySelector("input,select,textarea,button")?.focus();
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = overflow; previous?.focus?.(); };
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center p-4">
+      <div className="ff-fade absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={title}
+        className={cn("ff-pop relative max-h-[90vh] w-full overflow-auto rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200", size === "lg" ? "max-w-2xl" : size === "sm" ? "max-w-sm" : "max-w-md")}>
+        <div className="flex items-start justify-between gap-3 px-5 pt-5">
+          <div><h2 className="text-base font-semibold text-slate-900">{title}</h2>{description && <p className="mt-1 text-sm text-slate-500">{description}</p>}</div>
+          <button type="button" aria-label="Close" onClick={onClose} className="-m-1 rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"><X className="size-4" /></button>
+        </div>
+        {children && <div className="px-5 py-4 text-sm text-slate-700">{children}</div>}
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function ConfirmDialog({ open, onConfirm, onCancel, title, description, confirmLabel = "Confirm", tone = "primary", loading }) {
+  return (
+    <Modal open={open} onClose={onCancel} title={title} description={description} size="sm"
+      footer={<><Button onClick={onCancel}>Cancel</Button><Button variant={tone === "danger" ? "danger" : "primary"} loading={loading} onClick={onConfirm}>{confirmLabel}</Button></>} />
+  );
+}
+
+const ToastContext = createContext(null);
+const TOAST_ICON = { success: CircleCheck, error: CircleAlert, info: Info };
+const TOAST_TONE = { success: "text-emerald-600", error: "text-red-600", info: "text-accent-600" };
+
+/** Wrap the app once; call `useToast()(message, { tone, title })` anywhere below it. Without a provider it is a no-op. */
+export function ToastProvider({ children }) {
+  const [items, setItems] = useState([]);
+  const next = useRef(1);
+  const dismiss = useCallback((id) => setItems((xs) => xs.filter((x) => x.id !== id)), []);
+  const push = useCallback((message, { tone = "info", title, ms = 4500 } = {}) => {
+    const id = next.current++;
+    setItems((xs) => [...xs.slice(-3), { id, message, tone, title }]);
+    if (ms) setTimeout(() => dismiss(id), ms);
+  }, [dismiss]);
+  const value = useMemo(() => push, [push]);
+  return (
+    <ToastContext.Provider value={value}>
+      {children}
+      <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(92vw,22rem)] flex-col gap-2" role="region" aria-live="polite" aria-label="Notifications">
+        {items.map((t) => {
+          const Icon = TOAST_ICON[t.tone] || Info;
+          return (
+            <div key={t.id} className="ff-toast pointer-events-auto flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+              <Icon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", TOAST_TONE[t.tone])} />
+              <div className="min-w-0 flex-1 text-sm">{t.title && <div className="font-medium text-slate-900">{t.title}</div>}<div className="text-slate-600">{t.message}</div></div>
+              <button type="button" aria-label="Dismiss" onClick={() => dismiss(t.id)} className="rounded p-0.5 text-slate-400 hover:text-slate-700"><X className="size-3.5" /></button>
+            </div>
+          );
+        })}
+      </div>
+    </ToastContext.Provider>
+  );
+}
+
+export function useToast() {
+  return useContext(ToastContext) || (() => {});
 }
