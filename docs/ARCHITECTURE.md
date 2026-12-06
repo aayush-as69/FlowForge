@@ -1,5 +1,7 @@
 # Architecture
 
+<img src="assets/architecture.svg" alt="FlowForge architecture overview" width="100%">
+
 ```
 Browser ──► Next.js (App Router UI, /api/health, /api/* proxy) ──► FastAPI ──► PostgreSQL
                  │  instrumentation.js supervises the Python process        │

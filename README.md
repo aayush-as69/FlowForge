@@ -66,12 +66,58 @@ AI-native automation that takes a whole business function from first input to fi
 
 ## 🏗️ Architecture
 
+<div align="center">
+
+<img src="docs/assets/architecture.svg" alt="FlowForge architecture: browser, Next.js, FastAPI with workflow engine, policy, decisions, exceptions, approvals and audit, a guarded tool layer, adapters to Olostep, Crustdata, SMTP and simulated systems, and PostgreSQL" width="100%">
+
+</div>
+
+### How a request flows
+
+<sub>🟧 AI proposes &nbsp;·&nbsp; 🟩 deterministic code decides &nbsp;·&nbsp; 🟪 input / outcome &nbsp;·&nbsp; 🩷 a person &nbsp;·&nbsp; 🟥 failure handling</sub>
+
+```mermaid
+flowchart TB
+    subgraph R1[" "]
+    direction LR
+    IN(["💬 Request<br/>text or form"]):::io --> U["Understand<br/>extract fields"]:::ai
+    U --> P["Plan"]:::ai
+    P --> V["Policy check<br/>rules as data"]:::code
+    V --> C["Vendor compare<br/>price history"]:::code
+    C --> M["Market check<br/>Olostep, best effort"]:::ai
+    end
+    M --> D{{"Decision<br/>from facts + rule trace"}}:::code
+    D -- "Level 1" --> X["Execute<br/>PO · ERP · email"]:::code
+    D -- "Level 2 / 3" --> H(["👤 Human approval<br/>RBAC · separation of duties"]):::human
+    H --> X
+    X --> VF["Verify"]:::code --> OUT(["✅ Outcome<br/>full audit trail"]):::io
+    X -. "failure" .-> EX["Exception engine<br/>retry · resolve · escalate"]:::warn
+    EX -. "resume" .-> X
+
+    style R1 fill:none,stroke:none
+    linkStyle default stroke:#8b98c9,stroke-width:2px
+    classDef io fill:#1e1b4b,stroke:#7c5cff,color:#fff,stroke-width:2px
+    classDef ai fill:#3b2a07,stroke:#f59e0b,color:#ffe9b8,stroke-width:2px
+    classDef code fill:#052e2b,stroke:#22d3c5,color:#d1fffa,stroke-width:2px
+    classDef human fill:#3b1030,stroke:#f472b6,color:#ffe0f1,stroke-width:2px
+    classDef warn fill:#3b1111,stroke:#f87171,color:#ffe0e0,stroke-width:2px
 ```
-Browser ──► Next.js (UI, /api/health, proxy) ──/api/*──► FastAPI ──► PostgreSQL
-                 └── instrumentation.js supervises the Python process ──┘        │
-                                                                                 ▼
- step ─► tool layer (allow-list, scope, idempotency, audit) ─► adapters ─► Olostep · Crustdata · SMTP · simulated ERP/CRM/HR/…
-```
+
+### Every tool call goes through the same guard
+
+An agent never calls an external system directly. The tool layer (`backend/app/agents/tools.py`) checks, in order:
+
+| # | Check | If it fails |
+|:-:|---|---|
+| 1 | The tool is registered and **allowed in this step** | blocked, `tool.blocked` audited |
+| 2 | Its **scope** was granted to the agent (`market:read`, `people_data:read`, `people_data:contacts`, …) | blocked, audited |
+| 3 | It is not **destructive** without explicit human authorisation (`accounting.release_payment` is never granted) | blocked, audited |
+| 4 | The **idempotency key** (workflow + step + tool + arguments) has no completed result yet | the stored result is replayed, nothing is spent twice |
+| 5 | The **credit budget** has room, per call and per organisation per day (paid calls such as Crustdata) | `CREDIT_BUDGET_EXCEEDED`, nothing spent |
+| 6 | The adapter runs and the result is stored | a provider error becomes a normal workflow exception |
+| 7 | An **audit event** is written with the input, output, duration and credits used | – |
+
+### Layers
 
 | Layer | Location | Notes |
 |---|---|---|
