@@ -14,7 +14,8 @@ from app.core.config import settings
 from app.core.db import utcnow
 from app.decisions.engine import DecisionConfig, decide
 from app.exceptions.engine import ExceptionSpec, ResolverResult, register as register_exception
-from app.models import Decision, Policy, PurchaseOrder, WorkflowException
+from app.integrations.email_templates import compose
+from app.models import Decision, Organization, Policy, PurchaseOrder, WorkflowException
 from app.services import market_benchmark, policy_engine, vendor_scoring
 from app.services.policy_engine import inr
 from app.workflows import registry
@@ -277,12 +278,23 @@ def purchase_order(sctx: StepContext) -> StepResult:
     doc = sctx.tool("documents.store", name=f"{po.po_number}.pdf", content=f"{po.po_number}|{po.item}|{po.quantity}|{po.total}")
     po.document_ref, po.status = doc["ref"], "issued"
     sctx.db.flush()
-    sctx.tool("email.send", to=f"orders@{sel['name'].lower().replace(' ', '')}.example", subject=f"Purchase order {po.po_number}",
-              body=f"Please supply {po.quantity}× {po.item} at {inr(po.unit_price)} each.")
+    sctx.tool("email.send", to=f"orders@{sel['name'].lower().replace(' ', '')}.example",
+              subject=f"Purchase order {po.po_number}: {po.quantity} × {po.item} ({inr(po.total)})",
+              body=compose(greeting=f"Hello {sel['name']} team,",
+                           intro="Please supply the items below and confirm the delivery date.",
+                           details=[("PO number", po.po_number), ("Item", po.item), ("Quantity", po.quantity),
+                                    ("Unit price", inr(po.unit_price)), ("Total", inr(po.total))],
+                           action="Reply to your usual FlowForge contact to confirm availability and delivery.",
+                           org_name=_org_name(sctx)))
     sctx.set(po_number=po.po_number)
     return StepResult(output={"po_number": po.po_number, "vendor": sel["name"], "total": po.total, "document": doc["ref"],
                               "budget_check": budget}, decision=f"Issued {po.po_number}",
                       reason=f"{sel['name']} confirmed availability; {cost_center} has budget")
+
+
+def _org_name(sctx: StepContext) -> str | None:
+    org = sctx.db.get(Organization, sctx.workflow.org_id)
+    return org.name if org else None
 
 
 def erp_update(sctx: StepContext) -> StepResult:
@@ -299,8 +311,13 @@ def fulfillment(sctx: StepContext) -> StepResult:
     conf = sctx.tool("vendors.confirm_order", po_number=po.po_number, vendor_id=po.vendor_id)
     po.status = "confirmed"
     po.expected_delivery = date.fromisoformat(conf["eta_date"])
-    sctx.tool("email.send", to=r.requester.email, subject=f"Order confirmed: {po.item}",
-              body=f"{po.po_number} confirmed. Expected delivery {po.expected_delivery}.")
+    sctx.tool("email.send", to=r.requester.email, subject=f"Order confirmed: {po.item} ({inr(po.total)}), delivery by {po.expected_delivery}",
+              body=compose(greeting=f"Hello {r.requester.name},",
+                           intro="Your purchase order has been confirmed by the vendor.",
+                           details=[("PO number", po.po_number), ("Item", po.item), ("Quantity", po.quantity), ("Total", inr(po.total)),
+                                    ("Expected delivery", po.expected_delivery), ("Tracking", conf.get("tracking"))],
+                           action="Nothing more is needed from you. You will get a final summary when the order is complete.",
+                           org_name=_org_name(sctx)))
     return StepResult(output={"vendor_confirmation": conf, "expected_delivery": po.expected_delivery, "requester_notified": r.requester.email},
                       decision="Vendor confirmed order", reason=f"ETA {po.expected_delivery} (tracking {conf['tracking']})")
 
@@ -348,7 +365,11 @@ def complete(sctx: StepContext) -> StepResult:
                        "accounting_ref": po.accounting_ref, "expected_delivery": str(po.expected_delivery),
                        "human_decisions": humans, "exceptions": len(excs), "auto_resolved": auto}
     r.status = "closed"
-    sctx.tool("email.send", to=r.requester.email, subject=f"Procurement complete: {po.po_number}", body=outcome)
+    sctx.tool("email.send", to=r.requester.email, subject=f"Procurement complete: {po.po_number} ({inr(po.total)})",
+              body=compose(greeting=f"Hello {r.requester.name},", intro=outcome,
+                           details=[("PO number", po.po_number), ("Vendor", po.vendor.name), ("Total", inr(po.total)),
+                                    ("Expected delivery", po.expected_delivery)],
+                           org_name=_org_name(sctx)))
     return StepResult(output=wf.outcome_data, decision="Procurement complete", reason=outcome)
 
 
