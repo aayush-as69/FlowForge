@@ -96,6 +96,9 @@ class Settings:
         self.olostep_api_key = os.getenv("OLOSTEP_API_KEY", "").strip()
         self.olostep_base_url = os.getenv("OLOSTEP_BASE_URL", "https://api.olostep.com").strip().rstrip("/")
         self.olostep_timeout = float(os.getenv("OLOSTEP_TIMEOUT", "45"))
+        self.crustdata_api_key = os.getenv("CRUSTDATA_API_KEY", "").strip()
+        self.crustdata_base_url = os.getenv("CRUSTDATA_BASE_URL", "https://api.crustdata.com").strip().rstrip("/")
+        self.crustdata_timeout = float(os.getenv("CRUSTDATA_TIMEOUT", "60"))
         # A vendor unit price this far above/below the researched typical market price is flagged (never auto-blocked).
         self.market_tolerance_pct = float(os.getenv("MARKET_TOLERANCE_PCT", "25"))
         self.retry_backoff = float(os.getenv("FF_RETRY_BACKOFF", "0.8"))
