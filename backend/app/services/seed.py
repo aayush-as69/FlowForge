@@ -164,6 +164,15 @@ def seed_base(db: Session, include_demo_users: bool = True) -> Organization:
     org = db.query(Organization).first()
     if org:
         ensure_data_functions(db, org)
+        if include_demo_users and settings.demo_password:
+            # An organisation created earlier (for example by create_admin.py) has no demo identities: add any that are missing.
+            existing = {email for (email,) in db.query(User.email).filter(User.org_id == org.id)}
+            missing = [u for u in USERS if u[0] not in existing]
+            if missing:
+                pw = hash_password(settings.demo_password)
+                for email, name, role, dept in missing:
+                    db.add(User(org_id=org.id, email=email, name=name, role=role, department=dept, password_hash=pw))
+                db.commit()
         return org
     org = Organization(name="Meridian Industries")
     db.add(org)
