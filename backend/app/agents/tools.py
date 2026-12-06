@@ -109,6 +109,18 @@ def _find_companies(sctx, adapter, idempotency_key=None, **args):
     return adapter.find_companies(sctx.workflow.org_id, idempotency_key=idempotency_key, **args)
 
 
+@tool("crustdata.preview_contact_cost", "Worst-case credit cost of enriching people's contact details. Calls nothing and spends nothing",
+      "people_data:read", "people_data")
+def _preview_contacts(sctx, adapter, idempotency_key=None, **args):
+    return adapter.preview_contacts(sctx.workflow.org_id, idempotency_key=idempotency_key, **args)
+
+
+@tool("crustdata.enrich_contacts", "Fetch work email / phone for chosen people (Crustdata). Needs approved_credits covering the previewed worst case",
+      "people_data:contacts", "people_data")
+def _enrich_contacts(sctx, adapter, idempotency_key=None, **args):
+    return adapter.enrich_contacts(sctx.workflow.org_id, idempotency_key=idempotency_key, **args)
+
+
 @tool("accounting.release_payment", "Release a payment (destructive)", "payments:release", "accounting", destructive=True)
 def _pay(sctx, adapter, po_number, idempotency_key=None):
     return adapter.release_payment(po_number, idempotency_key=idempotency_key)

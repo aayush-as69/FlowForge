@@ -3,6 +3,8 @@
     cd backend && python scripts/sf_ai_series_a.py                 # needs CRUSTDATA_API_KEY; prints a table
     cd backend && python scripts/sf_ai_series_a.py --dry-run       # prints the exact requests and the credit estimate
     options: --json out.json  --max-credits 30  --months 12  --city "San Francisco"
+    cd backend && python scripts/sf_ai_series_a.py --contacts      # also prices founder contact enrichment (spends nothing)
+    cd backend && python scripts/sf_ai_series_a.py --contacts --approve-credits 12   # fetch it, if 12 covers the worst case
 
 Nothing is written to the database and the key is only read from the environment."""
 import argparse
@@ -14,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.integrations.crustdata import CrustdataClient, configured  # noqa: E402
 from app.integrations.errors import IntegrationError  # noqa: E402
+from app.services import crustdata_contacts as contacts  # noqa: E402
 from app.services import crustdata_leads as leads  # noqa: E402
 
 
@@ -25,6 +28,10 @@ def main() -> int:
     ap.add_argument("--max-credits", type=float, default=30.0)
     ap.add_argument("--json", dest="json_path")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--contacts", action="store_true", help="show the cost of founders' work emails (nothing is spent)")
+    ap.add_argument("--approve-credits", type=float, help="spend up to this many credits on contact enrichment")
+    ap.add_argument("--contact-types", default="business_emails", help="comma list of business_emails, personal_emails, phone_numbers")
+    ap.add_argument("--verified", action="store_true", help="only deliverable business emails (+0.5 per person)")
     a = ap.parse_args()
     if a.dry_run or not configured():
         if not a.dry_run:
@@ -39,6 +46,28 @@ def main() -> int:
     print(leads.table(found))
     if a.json_path:
         Path(a.json_path).write_text(json.dumps([l.as_dict() for l in found], indent=2))
+    if a.contacts:
+        urls = [f.linkedin_url for lead in found for f in lead.founders if f.linkedin_url]
+        kinds = [t.strip() for t in a.contact_types.split(",") if t.strip()]
+        try:
+            plan = contacts.preview(urls, kinds, a.verified)
+        except ValueError as exc:
+            print(f"Failed: {exc}", file=sys.stderr)
+            return 1
+        print(f"\nContact enrichment: {plan.people} founders x {plan.per_person_max:g} credits = up to {plan.worst_case:g} credits "
+              f"(unmatched people are free). Nothing has been spent on this yet.")
+        if a.approve_credits is None:
+            print(f"Re-run with --approve-credits {plan.worst_case:g} (or more) to fetch it.")
+            return 0
+        try:
+            result = contacts.enrich(CrustdataClient(), urls, approved_credits=a.approve_credits, types=kinds, verified=a.verified)
+        except (IntegrationError, RuntimeError) as exc:
+            print(f"Failed: {exc}", file=sys.stderr)
+            return 1
+        for c in result["contacts"]:
+            emails = ", ".join(e["email"] for e in c["business_emails"]) or "-"
+            print(f"{c['profile_url']}  {c['match_status']}  {emails}")
+        print(f"Spent {result['credits_used']:g} credits.")
     return 0
 
 

@@ -292,6 +292,8 @@ class PeopleDataAdapter(Adapter):
     per-call credit ceiling and an organisation-wide rolling 24-hour budget, both checked *before* anything is spent."""
     key, base_latency = "people_data", 900
     TOOL = "crustdata.find_companies"
+    CONTACT_TOOL = "crustdata.enrich_contacts"
+    SPENDING_TOOLS = (TOOL, CONTACT_TOOL)  # both draw on the same daily budget
 
     @property
     def live(self) -> bool:
@@ -306,7 +308,7 @@ class PeopleDataAdapter(Adapter):
 
         since = utcnow() - timedelta(hours=24)
         rows = (self.db.query(ToolExecution.output).join(Workflow, Workflow.id == ToolExecution.workflow_id)
-                .filter(Workflow.org_id == org_id, ToolExecution.tool_name == self.TOOL, ToolExecution.status == "completed",
+                .filter(Workflow.org_id == org_id, ToolExecution.tool_name.in_(self.SPENDING_TOOLS), ToolExecution.status == "completed",
                         ToolExecution.completed_at >= since).all())
         return round(sum(float((out or {}).get("credits_used") or 0) for (out,) in rows), 4)
 
@@ -343,6 +345,41 @@ class PeopleDataAdapter(Adapter):
         return {**base, "delivery": "crustdata", "companies": [l.as_dict() for l in found], "count": len(found),
                 "credits_used": used, "credits_estimated": estimated, "credit_ceiling": ceiling,
                 "notes": "Search first, then enrich only the companies kept; founders are Crustdata's people.founders."}
+
+    def preview_contacts(self, org_id: int, *, profile_urls: list[str], types: list[str] | None = None, verified: bool = False,
+                         idempotency_key: str | None = None) -> dict:
+        """Cost only. Never calls Crustdata, so it works without a key and spends nothing."""
+        from app.services import crustdata_contacts as contacts
+
+        try:
+            plan = contacts.preview(profile_urls, types, verified)
+        except ValueError as exc:
+            raise IntegrationError(str(exc)) from exc
+        spent = self.credits_spent_today(org_id)
+        remaining = max(round(settings.crustdata_daily_credits - spent, 4), 0.0)
+        return {**plan.as_dict(), "credits_used": 0.0, "daily_credits_remaining": remaining,
+                "within_daily_budget": plan.worst_case <= remaining, "idempotency_key": idempotency_key,
+                "next_step": "Approve at least worst_case credits and call crustdata.enrich_contacts with approved_credits."}
+
+    def enrich_contacts(self, org_id: int, *, profile_urls: list[str], approved_credits: float | None = None,
+                        types: list[str] | None = None, verified: bool = False, idempotency_key: str | None = None) -> dict:
+        from app.services import crustdata_contacts as contacts
+
+        try:
+            plan = contacts.preview(profile_urls, types, verified)
+        except ValueError as exc:
+            raise IntegrationError(str(exc)) from exc
+        base = {"idempotency_key": idempotency_key}
+        if not self.live:
+            return {**base, "delivery": "simulated", "preview": plan.as_dict(), "contacts": [], "matched": 0, "credits_used": 0.0,
+                    "credits_estimated": False, "notes": "Crustdata is not configured (set CRUSTDATA_API_KEY), so no contacts were fetched."}
+        remaining = round(settings.crustdata_daily_credits - self.credits_spent_today(org_id), 4)
+        if plan.worst_case > remaining:  # the approval can be generous; the organisation's day budget still decides
+            raise crustdata.CreditBudgetExceeded(
+                f"Contact enrichment could cost up to {plan.worst_case:g} credits but only {max(remaining, 0):g} of the "
+                f"{settings.crustdata_daily_credits:g}-credit daily budget is left. Nothing was spent.")
+        out = contacts.enrich(crustdata.CrustdataClient(), profile_urls, approved_credits=approved_credits, types=types, verified=verified)
+        return {**base, "delivery": "crustdata", **out}
 
 
 ADAPTER_CLASSES: dict[str, type[Adapter]] = {
