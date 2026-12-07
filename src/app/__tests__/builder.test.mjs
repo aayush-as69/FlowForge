@@ -54,6 +54,48 @@ test("selecting a node opens its real fields, edits update the node and mark the
   assert.ok(screen.getByText("Unsaved changes"));
 });
 
+// The settings panel sits beside the canvas, far above the "Steps as a list" card. Picking a step from that list used to fill
+// the panel out of sight, so Inspect looked dead: it must now bring the panel into view and move focus into it.
+function watchScrolling() {
+  const calls = [];
+  const proto = window.HTMLElement.prototype;
+  const had = Object.getOwnPropertyDescriptor(proto, "scrollIntoView");
+  proto.scrollIntoView = function scrollIntoView(opts) { calls.push({ el: this, opts }); };
+  return { calls, restore: () => { if (had) Object.defineProperty(proto, "scrollIntoView", had); else delete proto.scrollIntoView; } };
+}
+
+test("Inspect on a published step reveals and focuses the settings panel", async () => {
+  const scroll = watchScrolling();
+  try {
+    await open({ ...DRAFT, id: 5, status: "published", published_at: "2026-01-01T00:00:00Z" });
+    const panel = screen.getByLabelText("Settings panel");
+    fireEvent.click(screen.getByRole("button", { name: "Inspect step 2" }));
+    // plain booleans: assert.equal on DOM nodes builds a huge circular diff and hangs when it fails
+    assert.ok(document.activeElement === panel, "focus should move into the settings panel");
+    assert.ok(scroll.calls.length === 1 && scroll.calls[0].el === panel, "the settings panel should be scrolled into view once");
+    assert.equal(scroll.calls[0].opts.block, "nearest"); // no jump when it is already on screen
+    assert.equal(screen.getByLabelText("Value of condition 1").disabled, true); // the step it shows is the one picked
+    assert.match(within(panel).getByText(/Step 2 of 3/).textContent, /Step 2 of 3/);
+  } finally { scroll.restore(); }
+});
+
+test("Configure from the list reveals the panel for a draft too, while the canvas does not steal focus", async () => {
+  const scroll = watchScrolling();
+  try {
+    await open();
+    const panel = screen.getByLabelText("Settings panel");
+    fireEvent.click(node("Limit")); // the canvas sits next to the panel already
+    assert.equal(node("Limit").getAttribute("aria-pressed"), "true");
+    assert.ok(document.activeElement !== panel, "a canvas click must not move focus into the panel");
+    assert.equal(scroll.calls.length, 0);
+    fireEvent.click(screen.getByRole("button", { name: "Configure step 3" }));
+    assert.ok(document.activeElement === panel, "focus should move into the settings panel");
+    assert.equal(scroll.calls.length, 1);
+    assert.equal(node("Tell requester").getAttribute("aria-pressed"), "true");
+    assert.ok(within(panel).getByText(/Step 3 of 3/));
+  } finally { scroll.restore(); }
+});
+
 test("keyboard: arrows move between nodes, Delete removes, undo restores, Escape deselects", async () => {
   await open();
   const limit = node("Limit");
