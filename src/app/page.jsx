@@ -31,7 +31,11 @@ export default function Landing() {
     <div className="bg-white text-slate-900">
       <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5">
-          <div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-md bg-gradient-to-br from-accent-500 to-forge-500 text-sm font-bold text-white">F</span><span className="font-semibold tracking-tight">FlowForge</span></div>
+          <div className="flex items-center gap-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/flowforge-mark.svg" alt="" width={28} height={28} className="size-7 rounded-md" />
+            <span className="font-semibold tracking-tight">FlowForge</span>
+          </div>
           <nav className="hidden items-center gap-6 text-sm text-slate-600 md:flex">
             <a href="#gap" className="hover:text-slate-900">The gap</a><a href="#example" className="hover:text-slate-900">Procurement</a><a href="#control" className="hover:text-slate-900">Human control</a><a href="#new" className="hover:text-slate-900">What’s new</a><a href="#benefits" className="hover:text-slate-900">Benefits</a>
           </nav>
@@ -73,7 +77,7 @@ export default function Landing() {
             <div className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-3 py-2" aria-hidden="true">
               <span className="size-2.5 rounded-full bg-slate-300" /><span className="size-2.5 rounded-full bg-slate-300" /><span className="size-2.5 rounded-full bg-slate-300" />
             </div>
-            <Image src="/dashboard-preview.webp" width={1360} height={700} priority sizes="(min-width: 1152px) 1112px, 100vw"
+            <Image src="/dashboard-preview-v2.webp" width={1360} height={700} priority sizes="(min-width: 1152px) 1112px, 100vw"
               alt="The FlowForge operations dashboard: active workflows, pending approvals, automation rate and recent audited activity." className="h-auto w-full" />
             <figcaption className="sr-only">The operations dashboard with demo data</figcaption>
           </figure>
