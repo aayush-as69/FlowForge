@@ -24,7 +24,6 @@ const NEW = [
   ["Explainability", "Every workflow has a \u201cWhy this happened\u201d view: the facts extracted, each policy result, why a vendor was chosen or rejected, and who decided what. Built only from stored facts, with no model guessing."],
   ["Policy Simulator", "Change a limit and replay past workflows through the real policy engine to see how many approvals and exceptions it would have changed. Nothing is written."],
   ["Action Center & Analytics", "One list of everything waiting on a person, overdue first. Analytics shows automation rate, approval bottlenecks, failure reasons and an estimated saving, with the assumptions shown."],
-  ["Company data with Crustdata", "Agent tools that find companies by city and funding round, rank them by recent job postings, and price contact lookups before anything is spent. Paid calls are held to a credit budget and audited."],
 ];
 
 export default function Landing() {
@@ -150,7 +149,7 @@ export default function Landing() {
         <p className="mt-2 max-w-2xl text-slate-600">Procurement is the first function. These tools let a team govern more of them.</p>
         <div className="mt-8 grid gap-4 md:grid-cols-2">
           {NEW.map(([title, body]) => (
-            <div key={title} className="rounded-lg border border-slate-200 p-5 md:last:odd:col-span-2">
+            <div key={title} className="rounded-lg border border-slate-200 p-5">
               <h3 className="font-semibold text-slate-900">{title}</h3>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{body}</p>
             </div>
