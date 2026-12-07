@@ -165,7 +165,7 @@ export default function WorkflowPage() {
           [ShieldAlert, "Exceptions", String(exceptions.length), `${exceptions.filter((e) => !["auto_resolved", "resolved_by_human"].includes(e.status)).length} unresolved`],
           [wf.status === "failed" ? CircleAlert : CircleCheck, "Amount", wf.amount != null ? inr(wf.amount) : "—", wf.purchase_order ? wf.purchase_order.po_number : "not ordered yet"],
         ].map(([Icon, label, value, hint]) => (
-          <div key={label} className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.04)]">
+          <div key={label} className="rounded-lg border border-slate-200 bg-surface px-3 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.04)]">
             <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500"><Icon className="size-3.5" aria-hidden />{label}</div>
             <div className="tnum mt-0.5 text-lg font-semibold text-slate-900">{value}</div>
             <div className="truncate text-xs text-slate-500">{hint}</div>

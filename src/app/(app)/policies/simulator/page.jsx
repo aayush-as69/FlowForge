@@ -98,7 +98,7 @@ export default function Simulator() {
                   <Button loading={busy} onClick={async () => setOne(await run({ changes, purchase: { amount: Number(what.amount), quantity: Number(what.quantity), budget: Number(what.budget), category: what.category } }))}>Compare</Button>
                 </div>
                 {one && (
-                  <div className="grid gap-px border-t border-slate-100 bg-slate-100 sm:grid-cols-2 [&>div]:bg-white [&>div]:p-4 [&>div:last-child]:bg-accent-50/30">
+                  <div className="grid gap-px border-t border-slate-100 bg-slate-100 sm:grid-cols-2 [&>div]:bg-surface [&>div]:p-4 [&>div:last-child]:bg-accent-50/30">
                     {[["Current policy", one.current], ["Proposed policy", one.proposed]].map(([title, o]) => (
                       <div key={title}><div className="text-xs font-semibold uppercase text-slate-500">{title}</div>
                         <div className="mt-1"><Badge tone={o.outcome === "auto" ? "green" : o.outcome === "blocked" ? "red" : "amber"}>{OUTCOME_LABELS[o.outcome]}</Badge></div>

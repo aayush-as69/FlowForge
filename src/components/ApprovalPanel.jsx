@@ -11,7 +11,7 @@ export default function ApprovalPanel({ approval: a, onDone, defaultOpen = true 
   const [open, setOpen] = useState(defaultOpen);
   const pending = a.status === "pending";
   return (
-    <div className="rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04)]">
+    <div className="rounded-lg border border-slate-200 bg-surface shadow-[0_1px_2px_rgba(15,23,42,.04)]">
       <button className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
         <div className="flex min-w-0 items-start gap-3">
           <Avatar name={a.requester || "?"} className="mt-0.5 size-8" />

@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Dark mode follows the data-theme attribute that the root layout sets before first paint (see src/lib/theme.js). */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
@@ -14,12 +17,68 @@
   --color-accent-700: #1d4ed8;
   --color-forge-500: #e8730c;
   --color-forge-600: #c85f06;
+  /* Raised surfaces (cards, menus, dialogs, the top bar). White in the light theme, charcoal in the dark one. */
+  --color-surface: #ffffff;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-body { background: #f8fafc; color: #0f172a; font-feature-settings: "cv11", "ss01"; }
-::selection { background: #cfdcff; }
+/* The dark theme re-points Tailwind's colour variables, so every existing utility class follows the theme without a
+   second set of dark: classes. Neutrals are inverted (50 is the page, 900 the strongest text); tinted scales keep their
+   solid middle (300 to 600, used for buttons, dots and charts) and swap their pale and deep ends. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-surface: #10151e;
+  --color-slate-50: #0a0e15;
+  --color-slate-100: #161c27;
+  --color-slate-200: #232b38;
+  --color-slate-300: #323d4d;
+  --color-slate-400: #67748a;
+  --color-slate-500: #8b98ac;
+  --color-slate-600: #a7b2c3;
+  --color-slate-700: #c5cdd9;
+  --color-slate-800: #dce2ea;
+  --color-slate-900: #eef1f6;
+  --color-slate-950: #f8fafc;
+  --color-ink-900: #0c1119;
+  --color-ink-800: #161d29;
+  --color-accent-50: #111d36;
+  --color-accent-100: #1b2d55;
+  --color-accent-700: #8fb0ff;
+  --color-forge-50: #2a1708;
+  --color-forge-200: #5a2f0d;
+  --color-red-50: #2a1216; --color-red-100: #3a161b; --color-red-200: #5a2026;
+  --color-red-700: #fda4a4; --color-red-800: #fecaca; --color-red-900: #fee2e2;
+  --color-emerald-50: #0b2219; --color-emerald-100: #0f2e22; --color-emerald-200: #184433;
+  --color-emerald-700: #6ee7b7; --color-emerald-800: #a7f3d0; --color-emerald-900: #d1fae5;
+  --color-amber-50: #2a1f0a; --color-amber-100: #3a2b0d; --color-amber-200: #5a4214;
+  --color-amber-700: #fcd34d; --color-amber-800: #fde68a; --color-amber-900: #fef3c7;
+  --color-orange-50: #2b1a0c; --color-orange-100: #3d240e; --color-orange-200: #5e3613;
+  --color-orange-700: #fdba74; --color-orange-800: #fed7aa;
+  --color-violet-50: #1d1633; --color-violet-100: #291e48; --color-violet-200: #3c2c69;
+  --color-violet-700: #c4b5fd; --color-violet-800: #ddd6fe;
+  --color-sky-100: #0c2a3a; --color-sky-700: #7dd3fc;
+  --color-teal-100: #0b2e2b; --color-teal-700: #5eead4;
+}
+/* Mid-scale colours used as text are too dark on charcoal; lift them to their lighter step. */
+:root[data-theme="dark"] .text-accent-600 { color: #7aa2ff; }
+:root[data-theme="dark"] .text-red-600 { color: #f87171; }
+:root[data-theme="dark"] .text-emerald-600 { color: #34d399; }
+:root[data-theme="dark"] .text-amber-600 { color: #fbbf24; }
+:root[data-theme="dark"] .text-orange-600 { color: #fb923c; }
+/* White rings and borders cut a gap around avatars and markers; in the dark theme the gap is the surface colour. */
+/* Panels that are dark in both themes (sidebar, sign-in hero, code blocks) keep the light theme's neutrals. */
+:root[data-theme="dark"] .ff-dark-panel {
+  --color-slate-50: #f8fafc; --color-slate-100: #f1f5f9; --color-slate-200: #e2e8f0; --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8; --color-slate-500: #64748b; --color-slate-600: #475569; --color-slate-700: #334155;
+  --color-slate-800: #1e293b; --color-slate-900: #0f172a;
+  --color-accent-50: #eff6ff; --color-accent-100: #dbeafe; --color-accent-700: #1d4ed8;
+}
+:root[data-theme="dark"] .ring-white { --tw-ring-color: var(--color-surface); }
+:root[data-theme="dark"] .border-white { border-color: var(--color-surface); }
+
+html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; color-scheme: light; }
+body { background: var(--color-slate-50); color: var(--color-slate-900); font-feature-settings: "cv11", "ss01"; }
+::selection { background: color-mix(in oklab, var(--color-accent-500) 30%, transparent); }
 :focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; border-radius: 4px; }
 .tnum { font-variant-numeric: tabular-nums; }
 
@@ -39,12 +98,12 @@ body { background: #f8fafc; color: #0f172a; font-feature-settings: "cv11", "ss01
 /* Flowing connector: a dashed pattern slides inside a clipped track (transform only). */
 .ff-flowing { position: relative; overflow: hidden; }
 .ff-flowing::before { content: ""; position: absolute; left: 0; right: 0; top: -16px; bottom: 0; background-image: repeating-linear-gradient(to bottom, #3c63e8 0 8px, transparent 8px 16px); animation: ff-flow .6s linear infinite; }
-.ff-skeleton { background: linear-gradient(90deg, #e8ecf3 25%, #f3f5f9 50%, #e8ecf3 75%); background-size: 200% 100%; animation: ff-shimmer 1.4s infinite; }
+.ff-skeleton { background: linear-gradient(90deg, var(--color-slate-200) 25%, var(--color-slate-100) 50%, var(--color-slate-200) 75%); background-size: 200% 100%; animation: ff-shimmer 1.4s infinite; }
 /* Reduced motion: no movement, but loading must still read as loading, so spinners and skeletons breathe in opacity. */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
   .animate-spin, .ff-skeleton { animation: ff-fade-pulse 1.4s ease-in-out infinite !important; }
-  .ff-skeleton { background: #e8ecf3; }
+  .ff-skeleton { background: var(--color-slate-200); }
 }
 
 /* Login hero: a step lights up in turn, as if a request were moving through the pipeline. */
@@ -79,7 +138,7 @@ body { background: #f8fafc; color: #0f172a; font-feature-settings: "cv11", "ss01
 .ff-drop[data-state="closed"] { animation: ff-drop .08s ease-in reverse forwards; }
 @media (hover: hover) and (pointer: fine) {
   .ff-lift { transition: box-shadow .18s, transform .18s, border-color .18s; }
-  .ff-lift:hover { box-shadow: 0 6px 18px -6px rgba(16, 24, 40, .18); transform: translateY(-1px); border-color: #cbd5e1; }
+  .ff-lift:hover { box-shadow: 0 6px 18px -6px rgba(16, 24, 40, .18); transform: translateY(-1px); border-color: var(--color-slate-300); }
 }
 button:not(:disabled):active { transform: scale(.97); }
 a[role=button]:active { transform: scale(.97); }

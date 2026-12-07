@@ -4,7 +4,7 @@ import { cn } from "@/components/ui";
 import { duration, fmtTime } from "@/lib/format";
 
 const ICON = {
-  pending: ["border-2 border-slate-300 bg-white text-slate-300", <Circle key="p" className="size-2.5" />],
+  pending: ["border-2 border-slate-300 bg-surface text-slate-300", <Circle key="p" className="size-2.5" />],
   running: ["bg-accent-500 text-white ff-running", null],
   completed: ["bg-emerald-500 text-white", <Check key="c" className="size-4" strokeWidth={3} />],
   failed: ["bg-red-500 text-white", <X key="f" className="size-4" strokeWidth={3} />],
@@ -47,7 +47,7 @@ export default function WorkflowGraph({ steps, exceptions = [], approvals = [], 
             <div className="mb-2 flex min-w-0 flex-1 items-start gap-2">
               <button onClick={() => onSelect(s.id)} aria-pressed={selectedId === s.id}
                 className={cn("min-w-0 flex-1 rounded-md border px-3 py-2 text-left transition-colors hover:border-slate-400",
-                  selectedId === s.id ? "border-accent-500 bg-accent-50/60 ring-2 ring-accent-100" : RING[s.status] || "border-slate-200 bg-white")}>
+                  selectedId === s.id ? "border-accent-500 bg-accent-50/60 ring-2 ring-accent-100" : RING[s.status] || "border-slate-200 bg-surface")}>
                 <div className="flex items-center justify-between gap-2">
                   <span className={cn("text-sm font-semibold", s.status === "pending" ? "text-slate-500" : "text-slate-900")}>{s.name}</span>
                   <span className="tnum shrink-0 text-xs text-slate-500">{s.completed_at ? duration(s.duration_ms) : s.started_at ? fmtTime(s.started_at) : ""}</span>

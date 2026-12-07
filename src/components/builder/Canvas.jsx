@@ -14,8 +14,8 @@ const stop = (e) => e.stopPropagation();
 function Edge({ edge, reached }) {
   return (
     <g>
-      <path d={edge.path} fill="none" stroke={reached ? "#94a3b8" : "#cbd5e1"} strokeWidth={2} strokeDasharray={reached ? undefined : "5 5"} strokeLinecap="round" />
-      <path d={`M-5,${edge.end - 8} L5,${edge.end - 8} L0,${edge.end} Z`} fill={reached ? "#94a3b8" : "#cbd5e1"} />
+      <path d={edge.path} fill="none" className={reached ? "stroke-slate-400" : "stroke-slate-300"} strokeWidth={2} strokeDasharray={reached ? undefined : "5 5"} strokeLinecap="round" />
+      <path d={`M-5,${edge.end - 8} L5,${edge.end - 8} L0,${edge.end} Z`} className={reached ? "fill-slate-400" : "fill-slate-300"} />
     </g>
   );
 }
@@ -33,10 +33,10 @@ function Node({ n, index, selected, focusable, problems, run, editable, drag, on
   const label = `Step ${index + 1}: ${n.step.name || "Untitled"}, ${STEP_TYPES[n.step.type]?.label || n.step.type}${bad ? `, ${problems.length} problem${problems.length > 1 ? "s" : ""}` : ""}${rm ? `, test result ${rm.label.toLowerCase()}` : ""}`;
   return (
     <div data-node-id={n.id} role="button" aria-pressed={selected} aria-label={label} tabIndex={focusable ? 0 : -1}
-      className={cn("group absolute rounded-xl border bg-white outline-none transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-accent-500", tone,
+      className={cn("group absolute rounded-xl border bg-surface outline-none transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-accent-500", tone,
         editable && n.step.type !== "extract" ? "cursor-grab" : "cursor-pointer", dragging && "z-30 cursor-grabbing opacity-95 shadow-2xl")}
       style={{ left: n.x, top: n.y, width: n.w, height: n.h, transform: dragging ? `translateY(${drag.dy}px)` : undefined, transition: dragging ? "none" : undefined }}>
-      <span aria-hidden className="absolute -left-2.5 -top-2.5 grid size-5 place-items-center rounded-full bg-slate-800 text-xs font-semibold text-white ring-2 ring-white">{index + 1}</span>
+      <span aria-hidden className="absolute -left-2.5 -top-2.5 grid size-5 place-items-center rounded-full bg-ink-800 text-xs font-semibold text-white ring-2 ring-white dark:bg-slate-600 dark:text-ink-950">{index + 1}</span>
       <div className="flex h-full items-center gap-3 px-3.5">
         <span className={cn("grid size-10 shrink-0 place-items-center rounded-lg", meta.chip)}><Icon className="size-5" strokeWidth={1.75} aria-hidden /></span>
         <div className="min-w-0 flex-1">
@@ -51,7 +51,7 @@ function Node({ n, index, selected, focusable, problems, run, editable, drag, on
         </div>
       </div>
       {editable && (
-        <div onPointerDown={stop} className={cn("absolute -top-3.5 right-2 flex items-center gap-0.5 rounded-md bg-white p-0.5 shadow ring-1 ring-slate-200 transition-opacity", selected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100")}>
+        <div onPointerDown={stop} className={cn("absolute -top-3.5 right-2 flex items-center gap-0.5 rounded-md bg-surface p-0.5 shadow ring-1 ring-slate-200 transition-opacity", selected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100")}>
           {n.step.type !== "extract" && <span aria-hidden className="grid size-6 place-items-center text-slate-300"><GripVertical className="size-3.5" /></span>}
           {canDuplicate && <button type="button" aria-label={`Duplicate ${n.step.name}`} title="Duplicate (Ctrl+D)" onClick={onDuplicate} className="grid size-6 place-items-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Copy className="size-3.5" /></button>}
           {canDelete && <button type="button" aria-label={`Delete ${n.step.name}`} title="Delete (Del)" onClick={onDelete} className="grid size-6 place-items-center rounded text-slate-500 hover:bg-red-50 hover:text-red-600"><Trash2 className="size-3.5" /></button>}
@@ -66,7 +66,7 @@ function EdgeEnd({ n, kind, outcome }) {
   const Icon = meta.icon;
   const tone = kind === "outcome" && outcome ? { auto: "border-emerald-400 ring-2 ring-emerald-100", approval: "border-amber-400 ring-2 ring-amber-100", blocked: "border-red-400 ring-2 ring-red-100" }[outcome] : "border-slate-300";
   return (
-    <div role="group" aria-label={`${meta.label}${kind === "outcome" && outcome ? `: ${OUTCOMES[outcome]}` : ""}`} className={cn("absolute flex items-center gap-3 rounded-full border bg-white px-3 shadow-sm", tone)} style={{ left: n.x + 40, top: n.y + 6, width: n.w - 80, height: n.h - 12 }}>
+    <div role="group" aria-label={`${meta.label}${kind === "outcome" && outcome ? `: ${OUTCOMES[outcome]}` : ""}`} className={cn("absolute flex items-center gap-3 rounded-full border bg-surface px-3 shadow-sm", tone)} style={{ left: n.x + 40, top: n.y + 6, width: n.w - 80, height: n.h - 12 }}>
       <span className={cn("grid size-8 shrink-0 place-items-center rounded-full", meta.chip)}><Icon className="size-4" aria-hidden /></span>
       <div className="min-w-0 leading-tight">
         <div className="truncate text-[12px] font-semibold text-slate-900">{kind === "outcome" && outcome ? OUTCOMES[outcome] : meta.label}</div>
@@ -247,7 +247,7 @@ export default function Canvas({ steps, selectedId, onSelect, onReorder, onInser
       onPointerUp={(e) => endGesture(e, true)} onPointerCancel={(e) => endGesture(e, false)} onKeyDown={onKeyDown}
       onClick={(e) => { const id = e.target.closest?.("[data-node-id]")?.dataset.nodeId; if (id && steps.some((x) => x.id === id)) onSelect(id); }}
       className={cn("relative h-full w-full touch-none select-none overflow-hidden bg-slate-50 outline-none", !ready && "invisible")}
-      style={{ backgroundImage: "radial-gradient(circle, #cbd5e1 1px, transparent 1.2px)", backgroundSize: `${24 * vp.z}px ${24 * vp.z}px`, backgroundPosition: `${vp.x}px ${vp.y}px`, cursor: drag ? "grabbing" : undefined }}>
+      style={{ backgroundImage: "radial-gradient(circle, var(--color-slate-300) 1px, transparent 1.2px)", backgroundSize: `${24 * vp.z}px ${24 * vp.z}px`, backgroundPosition: `${vp.x}px ${vp.y}px`, cursor: drag ? "grabbing" : undefined }}>
       <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${vp.x}px, ${vp.y}px) scale(${vp.z})` }}>
         <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width="1" height="1" aria-hidden>
           {layout.edges.map((edge) => <Edge key={edge.id} edge={{ ...edge, end: layout.nodes.find((n) => n.id === edge.to).y }} reached={edgeReached(edge)} />)}
@@ -276,7 +276,7 @@ export default function Canvas({ steps, selectedId, onSelect, onReorder, onInser
         {editable && !drag && layout.edges.filter((e) => e.insertIndex >= lo && e.insertIndex <= steps.length).map((e) => (
           <button key={e.id} type="button" aria-label={`Insert a step at position ${e.insertIndex + 1}`} onPointerDown={stop}
             onClick={() => { const s = worldToScreen(vp, 0, e.mid.y); setPicker({ index: e.insertIndex, x: s.x, y: s.y }); }}
-            className="absolute grid size-[22px] place-items-center rounded-full border border-slate-300 bg-white text-slate-500 shadow-sm transition hover:border-accent-500 hover:bg-accent-50 hover:text-accent-700"
+            className="absolute grid size-[22px] place-items-center rounded-full border border-slate-300 bg-surface text-slate-500 shadow-sm transition hover:border-accent-500 hover:bg-accent-50 hover:text-accent-700"
             style={{ left: e.mid.x - 11, top: e.mid.y - 11 }}><Plus className="size-3.5" aria-hidden /></button>
         ))}
       </div>
@@ -284,7 +284,7 @@ export default function Canvas({ steps, selectedId, onSelect, onReorder, onInser
       {picker && (
         <>
           <div className="absolute inset-0 z-10" onPointerDown={(e) => { e.stopPropagation(); setPicker(null); }} />
-          <div role="menu" aria-label="Insert step" onPointerDown={stop} className="ff-drop absolute z-20 w-48 rounded-lg bg-white p-1 shadow-lg ring-1 ring-slate-200"
+          <div role="menu" aria-label="Insert step" onPointerDown={stop} className="ff-drop absolute z-20 w-48 rounded-lg bg-surface p-1 shadow-lg ring-1 ring-slate-200"
             style={{ left: Math.max(8, Math.min(size.w - 200, picker.x + 20)), top: Math.max(8, Math.min(size.h - 150, picker.y - 20)) }}>
             {PALETTE.map((t) => {
               const m = TYPE_META[t]; const Icon = m.icon;
@@ -296,8 +296,8 @@ export default function Canvas({ steps, selectedId, onSelect, onReorder, onInser
 
       {editable && (
         <div onPointerDown={stop} className="absolute left-3 top-3 z-10">
-          <button type="button" aria-expanded={palOpen} onClick={() => setPalOpen((o) => !o)} className="flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-medium text-slate-800 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50 sm:hidden"><Plus className="size-4" />Add step</button>
-          <div className={cn("w-44 rounded-xl bg-white p-2 shadow-sm ring-1 ring-slate-200 max-sm:mt-2", palOpen ? "block" : "hidden", "sm:block")}>
+          <button type="button" aria-expanded={palOpen} onClick={() => setPalOpen((o) => !o)} className="flex h-9 items-center gap-1.5 rounded-lg bg-surface px-3 text-sm font-medium text-slate-800 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50 sm:hidden"><Plus className="size-4" />Add step</button>
+          <div className={cn("w-44 rounded-xl bg-surface p-2 shadow-sm ring-1 ring-slate-200 max-sm:mt-2", palOpen ? "block" : "hidden", "sm:block")}>
             <div className="px-1.5 pb-1.5 pt-0.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Add a step</div>
             {PALETTE.map((t) => {
               const m = TYPE_META[t]; const Icon = m.icon;
@@ -312,7 +312,7 @@ export default function Canvas({ steps, selectedId, onSelect, onReorder, onInser
         </div>
       )}
 
-      <div onPointerDown={stop} className="absolute bottom-3 left-3 z-10 flex items-center rounded-lg bg-white p-0.5 shadow-sm ring-1 ring-slate-200">
+      <div onPointerDown={stop} className="absolute bottom-3 left-3 z-10 flex items-center rounded-lg bg-surface p-0.5 shadow-sm ring-1 ring-slate-200">
         <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.2)} disabled={vp.z <= 0.26} className="grid size-8 place-items-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40"><Minus className="size-4" /></button>
         <button type="button" aria-label="Reset zoom to 100%" onClick={() => setVp((v) => zoomAt(v, 1, size.w / 2, size.h / 2))} className="tnum w-12 rounded-md text-center text-xs font-medium text-slate-700 hover:bg-slate-100">{Math.round(clampZoom(vp.z) * 100)}%</button>
         <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.2)} disabled={vp.z >= 1.99} className="grid size-8 place-items-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40"><Plus className="size-4" /></button>
@@ -323,16 +323,16 @@ export default function Canvas({ steps, selectedId, onSelect, onReorder, onInser
       <p aria-hidden className="pointer-events-none absolute right-3 top-3 hidden text-xs text-slate-500 lg:block">Drag to pan · Ctrl/⌘ + scroll to zoom</p>
 
       <svg aria-label="Minimap" role="img" onPointerDown={(e) => { stop(e); e.currentTarget.setPointerCapture?.(e.pointerId); mapPan(e); }} onPointerMove={(e) => { if (e.buttons) { stop(e); mapPan(e); } }}
-        width={MAP.w} height={MAP.h} className="absolute bottom-3 right-3 z-10 hidden cursor-pointer rounded-lg bg-white/95 shadow-sm ring-1 ring-slate-200 sm:block">
+        width={MAP.w} height={MAP.h} className="absolute bottom-3 right-3 z-10 hidden cursor-pointer rounded-lg bg-surface/95 shadow-sm ring-1 ring-slate-200 sm:block">
         {layout.nodes.map((n) => (
           <rect key={n.id} x={n.x * mt.s + mt.ox} y={n.y * mt.s + mt.oy} width={Math.max(2, n.w * mt.s)} height={Math.max(2, n.h * mt.s)} rx={2}
-            fill={n.kind === "step" ? (RUN_META[stateOf(n.id)]?.fill || TYPE_META[n.step.type]?.dot || "#94a3b8") : "#334155"} opacity={n.kind === "step" ? 0.85 : 0.7} />
+            fill={n.kind === "step" ? (RUN_META[stateOf(n.id)]?.fill || TYPE_META[n.step.type]?.dot || "#94a3b8") : "var(--color-slate-700)"} opacity={n.kind === "step" ? 0.85 : 0.7} />
         ))}
         <rect x={view.x * mt.s + mt.ox} y={view.y * mt.s + mt.oy} width={view.w * mt.s} height={view.h * mt.s} rx={3} fill="rgba(37,99,235,.08)" stroke="#2563eb" strokeWidth={1.5} />
       </svg>
 
       {palDrag && (
-        <div aria-hidden className="pointer-events-none fixed z-50 flex items-center gap-2 rounded-lg bg-white px-2.5 py-1.5 text-[13px] font-medium text-slate-800 shadow-xl ring-1 ring-accent-500" style={{ left: palDrag.x + 12, top: palDrag.y + 12 }}>
+        <div aria-hidden className="pointer-events-none fixed z-50 flex items-center gap-2 rounded-lg bg-surface px-2.5 py-1.5 text-[13px] font-medium text-slate-800 shadow-xl ring-1 ring-accent-500" style={{ left: palDrag.x + 12, top: palDrag.y + 12 }}>
           <Plus className="size-3.5 text-accent-600" />{TYPE_META[palDrag.type].label}
         </div>
       )}

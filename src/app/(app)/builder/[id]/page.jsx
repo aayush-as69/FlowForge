@@ -164,7 +164,7 @@ function Editor({ def, reload }) {
 
   const panel = (
     <aside aria-label="Settings panel" ref={panelRef} tabIndex={-1}
-      className={cn(sheet ? "flex" : "hidden", "scroll-mt-20 lg:flex fixed inset-x-0 bottom-0 z-30 max-h-[58vh] flex-col rounded-t-2xl bg-white shadow-[0_-10px_40px_rgba(15,23,42,.2)] ring-1 ring-slate-200",
+      className={cn(sheet ? "flex" : "hidden", "scroll-mt-20 lg:flex fixed inset-x-0 bottom-0 z-30 max-h-[58vh] flex-col rounded-t-2xl bg-surface shadow-[0_-10px_40px_rgba(15,23,42,.2)] ring-1 ring-slate-200",
         "lg:static lg:z-auto lg:h-[calc(100vh-13.5rem)] lg:max-h-none lg:min-h-[560px] lg:rounded-xl lg:shadow-[0_1px_2px_rgba(15,23,42,.04)] lg:ring-slate-200")}>
       <div className="flex items-center justify-between gap-2 px-3 pt-2 lg:hidden">
         <span aria-hidden className="mx-auto h-1 w-10 rounded-full bg-slate-300" />

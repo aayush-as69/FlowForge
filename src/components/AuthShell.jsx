@@ -1,7 +1,8 @@
 import Link from "next/link";
 import WorkflowPreview from "@/components/WorkflowPreview";
+import ThemeToggle from "@/components/ThemeToggle";
 
-const FUNCTIONS = ["Procurement", "Expense Approval", "IT Access", "Invoice Processing"];
+const FUNCTIONS = ["Procurement", "Company Sourcing", "Expense Approval", "IT Access", "Invoice Processing"];
 
 function Brand({ dark }) {
   return (
@@ -18,7 +19,7 @@ function Brand({ dark }) {
 export default function AuthShell({ children }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(440px,36%)]">
-      <aside className="relative hidden overflow-hidden bg-ink-950 p-10 text-white lg:flex">
+      <aside className="ff-dark-panel relative hidden overflow-hidden bg-ink-950 p-10 text-white lg:flex">
         <div aria-hidden className="pointer-events-none absolute inset-0 opacity-30" style={{ backgroundImage: "linear-gradient(rgba(148,163,184,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.1) 1px, transparent 1px)", backgroundSize: "44px 44px", maskImage: "radial-gradient(ellipse at 30% 40%, #000 20%, transparent 75%)", WebkitMaskImage: "radial-gradient(ellipse at 30% 40%, #000 20%, transparent 75%)" }} />
         <div aria-hidden className="ff-glow pointer-events-none absolute -left-24 top-1/4 size-[420px] rounded-full bg-accent-500/30 blur-3xl" />
         <div aria-hidden className="ff-glow pointer-events-none absolute -bottom-32 right-0 size-[360px] rounded-full bg-forge-500/20 blur-3xl" style={{ animationDelay: "-4s" }} />
@@ -34,11 +35,11 @@ export default function AuthShell({ children }) {
         </div>
       </aside>
       <main className="flex flex-col px-5 py-6 sm:px-8">
-        <div className="lg:hidden"><Brand /></div>
+        <div className="flex items-center justify-between"><div className="lg:invisible"><Brand /></div><ThemeToggle /></div>
         <div className="flex flex-1 items-center justify-center py-8">
           <div className="w-full max-w-sm">{children}</div>
         </div>
-        <div className="rounded-xl bg-ink-950 p-4 lg:hidden">
+        <div className="ff-dark-panel rounded-xl bg-ink-950 p-4 ring-1 ring-white/5 lg:hidden">
           <p className="mb-3 text-sm font-medium text-white">Automate the function. <span className="text-slate-400">Not just the task.</span></p>
           <WorkflowPreview />
         </div>

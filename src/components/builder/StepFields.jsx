@@ -11,7 +11,7 @@ function ConditionRow({ c, index, onChange, onRemove, disabled }) {
     <div className="grid grid-cols-[1fr_5.5rem_auto] items-center gap-1.5 rounded-md bg-slate-50 p-2 ring-1 ring-inset ring-slate-200">
       <select aria-label={`Field of condition ${index + 1}`} className={sel} disabled={disabled} value={c.field} onChange={(e) => onChange({ field: e.target.value })}>{FIELDS.map((f) => <option key={f}>{f}</option>)}</select>
       <select aria-label={`Operator of condition ${index + 1}`} className={sel} disabled={disabled} value={c.op} onChange={(e) => onChange({ op: e.target.value })}>{opsFor(c.field).map((o) => <option key={o}>{o}</option>)}</select>
-      {!disabled ? <button type="button" aria-label={`Remove condition ${index + 1}`} className="grid size-7 place-items-center rounded text-slate-400 hover:bg-white hover:text-red-600" onClick={onRemove}><X className="size-3.5" /></button> : <span />}
+      {!disabled ? <button type="button" aria-label={`Remove condition ${index + 1}`} className="grid size-7 place-items-center rounded text-slate-400 hover:bg-surface hover:text-red-600" onClick={onRemove}><X className="size-3.5" /></button> : <span />}
       {c.op !== "exists" && <input aria-label={`Value of condition ${index + 1}`} className={`${inputCls} col-span-3`} disabled={disabled} value={shown} onChange={(e) => onChange({ value: e.target.value })} placeholder={c.op === "in" ? "a, b, c" : "value"} />}
     </div>
   );
