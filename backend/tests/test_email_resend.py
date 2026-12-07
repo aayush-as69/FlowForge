@@ -76,6 +76,46 @@ def test_a_missing_sender_is_a_clear_error_not_a_silent_failure(resend, monkeypa
         EmailAdapter().send("a@company.io", "s", "b")
 
 
+@pytest.mark.parametrize("typed,expected", [
+    ('"FlowForge <noreply@company.io>"', "FlowForge <noreply@company.io>"),  # Render stores quote marks literally
+    ("'noreply@company.io'", "noreply@company.io"),
+    ("  noreply@company.io \n", "noreply@company.io"),
+    ("RESEND_FROM=FlowForge <noreply@company.io>", "FlowForge <noreply@company.io>"),  # a pasted NAME= prefix
+    ("“noreply@company.io”", "noreply@company.io"),
+])
+def test_a_sender_pasted_with_quotes_or_a_prefix_is_cleaned_before_sending(resend, monkeypatch, typed, expected):
+    calls, _ = resend
+    monkeypatch.setattr(settings, "resend_from", typed)
+    EmailAdapter().send("a@company.io", "s", "b")
+    assert calls[0]["json"]["from"] == expected
+
+
+@pytest.mark.parametrize("bad", ["FlowForge", "FlowForge <noreply@company.io", "noreply@company", "FlowForge noreply@company.io>",
+                                 "<noreply>", "two@company.io three@company.io"])
+def test_a_malformed_sender_fails_clearly_without_calling_resend(resend, monkeypatch, bad):
+    calls, _ = resend
+    monkeypatch.setattr(settings, "resend_from", bad)
+    with pytest.raises(IntegrationError, match="not a valid sender") as e:
+        EmailAdapter().send("a@company.io", "s", "b")
+    assert not isinstance(e.value, IntegrationUnavailable) and "RESEND_FROM" in str(e.value)
+    assert [c for c in calls if c["method"] == "POST"] == []
+
+
+@pytest.mark.parametrize("good", ["noreply@mail.company.io", "FlowForge <noreply@mail.company.io>", "Flow Forge Ops <ops+po@company.io>"])
+def test_well_formed_senders_are_accepted(resend, monkeypatch, good):
+    calls, _ = resend
+    monkeypatch.setattr(settings, "resend_from", good)
+    EmailAdapter().send("a@company.io", "s", "b")
+    assert calls[0]["json"]["from"] == good
+
+
+def test_health_is_not_connected_when_the_sender_is_malformed(resend, monkeypatch):
+    monkeypatch.setattr(settings, "resend_from", "FlowForge <noreply@company.io")
+    assert EmailAdapter().health()["ok"] is False  # the key is fine, but every send would be refused
+    monkeypatch.setattr(settings, "resend_from", "FlowForge <noreply@company.io>")
+    assert EmailAdapter().health()["ok"] is True
+
+
 @pytest.mark.parametrize("status,name", [(429, "rate_limit_exceeded"), (500, "application_error"), (503, "service_unavailable"),
                                          (409, "concurrent_idempotent_requests")])
 def test_transient_provider_errors_are_unavailable_so_the_step_can_retry(resend, status, name):

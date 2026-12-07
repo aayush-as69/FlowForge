@@ -5,6 +5,7 @@ Another provider only needs to implement the same methods and be registered unde
 from __future__ import annotations
 
 import hashlib
+import re
 import smtplib
 import socket
 import time
@@ -127,6 +128,35 @@ def _resend_request(method: str, path: str, *, json: dict | None = None, headers
                          headers={"Authorization": f"Bearer {settings.resend_api_key}", "User-Agent": "flowforge", **(headers or {})})
 
 
+_SENDER_RE = re.compile(r"^(?:[^<>]*<[^\s<>@\"']+@[^\s<>@\"']+\.[^\s<>@\"']+>|[^\s<>@\"']+@[^\s<>@\"']+\.[^\s<>@\"']+)$")
+_QUOTES = "\"'“”‘’`"
+
+
+def clean_sender(raw: str) -> str:
+    """Tidy a From value as typed into a host's env page: drop spaces, a pasted `NAME=` prefix and wrapping quote marks
+    (Render stores quotes literally, and Resend rejects them)."""
+    value = (raw or "").strip()
+    if re.match(r"^[A-Z][A-Z0-9_]*\s*=", value):
+        value = value.split("=", 1)[1].strip()
+    while len(value) >= 2 and value[0] in _QUOTES and value[-1] in _QUOTES:
+        value = value[1:-1].strip()
+    return value
+
+
+def sender_problem(sender: str) -> str | None:
+    """Why a From value would be refused, or None when it is `name@domain` or `Name <name@domain>`."""
+    if not sender:
+        return "RESEND_FROM is not set: Resend needs a sender on a verified domain"
+    if _SENDER_RE.match(sender):
+        return None
+    return (f"RESEND_FROM {sender!r} is not a valid sender. Use `name@domain` or `Name <name@domain>` on a domain verified in "
+            "Resend, with no quote marks and nothing else in the value")
+
+
+def _resend_sender() -> str:
+    return clean_sender(settings.resend_from or settings.smtp_from or settings.smtp_user)
+
+
 def _resend_error(resp) -> tuple[str, str]:
     try:
         body = resp.json()
@@ -159,6 +189,8 @@ class EmailAdapter(NativeAdapter):
                 resp = _resend_request("GET", "/domains")
                 # a send-only key is rejected by this endpoint with restricted_api_key, which still proves the key is valid
                 ok = resp.status_code == 200 or (resp.status_code == 401 and _resend_error(resp)[0] == "restricted_api_key")
+                # a valid key is not enough: a malformed sender makes every send fail, so the card must not read as connected
+                ok = ok and sender_problem(_resend_sender()) is None
             else:
                 smtp = _smtp_connect()
                 try:
@@ -208,9 +240,10 @@ class EmailAdapter(NativeAdapter):
     def _send_resend(self, recipient: str, subject: str, body: str, message_id: str, idempotency_key: str | None) -> dict:
         import httpx
 
-        sender = settings.resend_from or settings.smtp_from or settings.smtp_user
-        if not sender:
-            raise IntegrationError("RESEND_FROM is not set: Resend needs a sender on a verified domain")
+        sender = _resend_sender()
+        problem = sender_problem(sender)
+        if problem:
+            raise IntegrationError(problem)  # fail here, with a clear reason, instead of a 422 from Resend
         payload = {"from": sender, "to": [recipient], "subject": subject, "text": body, "headers": {"X-FlowForge-Message": message_id}}
         key = (idempotency_key or message_id)[:256]  # a retried send is deduplicated by Resend for 24 hours
         try:
