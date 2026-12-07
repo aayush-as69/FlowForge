@@ -14,6 +14,7 @@
   --color-accent-700: #1d4ed8;
   --color-forge-500: #e8730c;
   --color-forge-600: #c85f06;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
@@ -22,30 +23,42 @@ body { background: #f8fafc; color: #0f172a; font-feature-settings: "cv11", "ss01
 :focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; border-radius: 4px; }
 .tnum { font-variant-numeric: tabular-nums; }
 
-@keyframes ff-pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(60, 99, 232, .45); } 100% { box-shadow: 0 0 0 10px rgba(60, 99, 232, 0); } }
-@keyframes ff-pulse-amber { 0% { box-shadow: 0 0 0 0 rgba(232, 115, 12, .5); } 100% { box-shadow: 0 0 0 10px rgba(232, 115, 12, 0); } }
 @keyframes ff-fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes ff-flow { from { background-position: 0 0; } to { background-position: 0 -16px; } }
+@keyframes ff-ring { from { opacity: .5; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
+@keyframes ff-flow { from { transform: translateY(-16px); } to { transform: none; } }
 @keyframes ff-shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
-.ff-running { animation: ff-pulse-ring 1.4s ease-out infinite; }
-.ff-waiting { animation: ff-pulse-amber 1.8s ease-out infinite; }
-.ff-enter { animation: ff-fade-up .28s ease-out both; }
-.ff-flowing { background-image: repeating-linear-gradient(to bottom, #3c63e8 0 8px, transparent 8px 16px); animation: ff-flow .6s linear infinite; }
+@keyframes ff-fade-pulse { 50% { opacity: .45; } }
+/* Status rings pulse a pseudo-element's transform and opacity, so nothing repaints each frame. */
+.ff-running, .ff-waiting { position: relative; }
+.ff-running::after, .ff-waiting::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: ff-ring 1.4s var(--ease-out) infinite; }
+.ff-running::after { background: rgb(60 99 232); }
+.ff-waiting::after { background: rgb(232 115 12); animation-duration: 1.8s; }
+.ff-enter { animation: ff-fade-up .28s var(--ease-out) both; }
+/* Flowing connector: a dashed pattern slides inside a clipped track (transform only). */
+.ff-flowing { position: relative; overflow: hidden; }
+.ff-flowing::before { content: ""; position: absolute; left: 0; right: 0; top: -16px; bottom: 0; background-image: repeating-linear-gradient(to bottom, #3c63e8 0 8px, transparent 8px 16px); animation: ff-flow .6s linear infinite; }
 .ff-skeleton { background: linear-gradient(90deg, #e8ecf3 25%, #f3f5f9 50%, #e8ecf3 75%); background-size: 200% 100%; animation: ff-shimmer 1.4s infinite; }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+/* Reduced motion: no movement, but loading must still read as loading, so spinners and skeletons breathe in opacity. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+  .animate-spin, .ff-skeleton { animation: ff-fade-pulse 1.4s ease-in-out infinite !important; }
+  .ff-skeleton { background: #e8ecf3; }
+}
 
 /* Login hero: a step lights up in turn, as if a request were moving through the pipeline. */
-@keyframes ff-step { 0%, 12% { background: rgba(60, 99, 232, .9); color: #fff; box-shadow: 0 0 18px rgba(60, 99, 232, .55); } 24%, 100% { background: rgba(255, 255, 255, .08); color: #e2e8f0; box-shadow: none; } }
-.ff-step { animation: ff-step 6.4s ease-in-out infinite; }
+/* A step lights up by fading an overlay in and out (opacity only). */
+@keyframes ff-step { 0%, 12% { opacity: 1; } 24%, 100% { opacity: 0; } }
+.ff-step { position: relative; isolation: isolate; }
+.ff-step::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: rgba(60, 99, 232, .9); box-shadow: 0 0 18px rgba(60, 99, 232, .55); animation: ff-step 6.4s ease-in-out infinite; }
 @keyframes ff-glow { 0%, 100% { opacity: .55; transform: translate3d(0, 0, 0); } 50% { opacity: .9; transform: translate3d(0, -12px, 0); } }
 .ff-glow { animation: ff-glow 9s ease-in-out infinite; }
 
 /* Login preview: rows settle in one after another, once. The resting state is the finished one, so without animation (reduced motion) it simply shows complete. */
 @keyframes ff-rise { from { opacity: 0; transform: translateY(6px); } }
-@keyframes ff-tick { from { transform: scale(0); } 60% { transform: scale(1.15); } }
+@keyframes ff-tick { from { opacity: 0; transform: scale(.6); } 60% { transform: scale(1.1); } }
 @keyframes ff-wait { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, .35); } 50% { box-shadow: 0 0 0 5px rgba(245, 158, 11, 0); } }
-.ff-rise { animation: ff-rise .5s ease-out backwards; }
-.ff-tick { animation: ff-tick .4s ease-out backwards; }
+.ff-rise { animation: ff-rise .5s var(--ease-out) backwards; }
+.ff-tick { animation: ff-tick .4s var(--ease-out) backwards; }
 .ff-wait { animation: ff-wait 2.4s ease-in-out 3.6s 3; }
 
 /* Overlays, toasts and page transitions. Every motion here is short; the reduced-motion rule above switches them all off. */
@@ -53,10 +66,18 @@ body { background: #f8fafc; color: #0f172a; font-feature-settings: "cv11", "ss01
 @keyframes ff-pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
 @keyframes ff-toast { from { opacity: 0; transform: translateX(16px); } }
 @keyframes ff-drop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
-.ff-overlay { animation: ff-overlay .15s ease-out; }
-.ff-pop { animation: ff-pop .18s ease-out; }
-.ff-toast { animation: ff-toast .22s ease-out; }
-.ff-drop { animation: ff-drop .12s ease-out; transform-origin: top; }
-.ff-lift { transition: box-shadow .18s, transform .18s, border-color .18s; }
-.ff-lift:hover { box-shadow: 0 6px 18px -6px rgba(16, 24, 40, .18); transform: translateY(-1px); border-color: #cbd5e1; }
-button:not(:disabled):active, a[role=button]:active { transform: translateY(.5px); }
+.ff-overlay { animation: ff-overlay .15s var(--ease-out); }
+.ff-pop { animation: ff-pop .18s var(--ease-out); }
+.ff-toast { animation: ff-toast .22s var(--ease-out); }
+.ff-drop { animation: ff-drop .12s var(--ease-out); }
+/* Exits are quicker than enters and play only when the surface is closing. */
+[data-state="closed"] .ff-overlay { animation: ff-overlay .1s ease-in reverse forwards; }
+[data-state="closed"] .ff-pop { animation: ff-pop .12s ease-in reverse forwards; }
+.ff-toast[data-state="closed"] { animation: ff-toast .1s ease-in reverse forwards; }
+.ff-drop[data-state="closed"] { animation: ff-drop .08s ease-in reverse forwards; }
+@media (hover: hover) and (pointer: fine) {
+  .ff-lift { transition: box-shadow .18s, transform .18s, border-color .18s; }
+  .ff-lift:hover { box-shadow: 0 6px 18px -6px rgba(16, 24, 40, .18); transform: translateY(-1px); border-color: #cbd5e1; }
+}
+button:not(:disabled):active { transform: scale(.97); }
+a[role=button]:active { transform: scale(.97); }

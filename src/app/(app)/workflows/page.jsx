@@ -15,7 +15,7 @@ function ProgressCell({ w }) {
   return (
     <div className="min-w-28">
       <div className="flex items-center gap-2">
-        <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${w.ref} progress`}><div className={cn("h-full rounded-full transition-all", tone)} style={{ width: `${pct}%` }} /></div>
+        <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${w.ref} progress`}><div className={cn("h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]", tone)} style={{ width: `${pct}%` }} /></div>
         <span className="tnum text-xs text-slate-500">{w.progress.done}/{w.progress.total}</span>
       </div>
       {w.status !== "completed" && w.current_step && <div className="mt-0.5 text-xs text-slate-500">{titleCase(w.current_step)}</div>}
