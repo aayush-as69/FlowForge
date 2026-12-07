@@ -48,6 +48,18 @@ None of these scopes is granted to the procurement agent. A workflow has to gran
 in its allowed tools, before the call is allowed. Every call is idempotent (an identical call replays the stored result and
 spends nothing) and writes a `tool.crustdata.*` audit event that records `credits_used`.
 
+## The Company Sourcing function
+
+**Functions → Company Sourcing** is the place in the product that calls Crustdata. Type a request such as
+*"AI startups in San Francisco that raised a Series A in the last 12 months"* and start it. The run shows up under
+Workflows with a **Find companies** step, a `tool.crustdata.find_companies` audit event, and a call count on the
+Integrations page.
+
+- Code: `backend/app/workflows/sourcing.py`. The agent holds only `people_data:read`, and only that step lists the tool.
+- Starting a run needs `workflows:operate` (manager or admin). The request must name a supported city, or it is refused
+  before anything is spent.
+- A run asks for only as many companies as fit `CRUSTDATA_MAX_CREDITS_PER_CALL` (4 at the default of 10).
+
 ## Credit budgets
 
 Two limits are checked **before** anything is spent:
