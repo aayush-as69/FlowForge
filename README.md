@@ -130,7 +130,8 @@ An agent never calls an external system directly. The tool layer (`backend/app/a
 | **Market intelligence** | `backend/app/integrations/olostep.py`, `services/market_benchmark.py` | Olostep client, benchmark logic and the `market_check` step in `workflows/procurement.py` |
 | **Agents** | `backend/app/agents` | Extraction (LLM + deterministic fallback), planner, explanations, tool registry. Every tool call is checked for allow-list, scope and destructiveness, deduplicated by an idempotency key and audited |
 | **People and company data** | `backend/app/integrations/crustdata.py`, `services/crustdata_*.py` | Crustdata client, lead finder, contact enrichment with a cost preview, hiring ranking, all credit-budgeted |
-| **Integrations** | `backend/app/integrations` | ERP, CRM, vendor DB, HR, accounting, document storage are **simulated**. Email sends real mail when `SMTP_HOST` is set, market intelligence is live with `OLOSTEP_API_KEY`, and people data is live with `CRUSTDATA_API_KEY` |
+| **Systems of record** | `backend/app/integrations/native.py` | ERP, accounting, CRM, HR, vendor orders and document storage are **live FlowForge-native systems** backed by PostgreSQL: a PO posted to the ERP is a row, a commitment lowers its cost centre's budget, a stored document can be read back. Writes are keyed by their natural identity, so retries never double-post. See [docs/SYSTEMS.md](docs/SYSTEMS.md) |
+| **Integrations** | `backend/app/integrations` | Email sends real mail through Resend over HTTPS (`RESEND_API_KEY`) or SMTP (`SMTP_HOST`), market intelligence is live with `OLOSTEP_API_KEY`, and people data is live with `CRUSTDATA_API_KEY`. Without a key each of those three stays simulated and is labelled so |
 | **API** | `backend/app/api` | REST handlers: auth, requests, workflows, approvals, exceptions, admin |
 | **UI** | `src/app`, `src/components` | Next.js App Router + Tailwind, plain JavaScript/JSX |
 
@@ -189,8 +190,9 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 | `DEMO_PASSWORD` | – | Password for seeded demo accounts |
 | `TRUSTED_PROXY_HOPS` | – | Number of trusted load balancers appending to `X-Forwarded-For` (Render: `1`). Default `0` ignores the header; used only for the per-IP login throttle |
 | `RATE_LIMIT_PER_MIN` / `RATE_LIMIT_WRITES_PER_MIN` | `600` / `120` | Per-user request budget per minute for signed-in API traffic (reads / writes). Over budget returns `429` with `Retry-After`. `0` disables. Counted per process, so with N workers the effective limit is up to N times higher |
-| `SMTP_HOST` / `SMTP_PORT` | – / `587` | Set `SMTP_HOST` to send real email instead of the simulated adapter. Leave empty to stay simulated |
-| `APP_URL` | `RENDER_EXTERNAL_URL` | Public base URL used in password-reset links. Reset by email is offered only when this **and** `SMTP_HOST` are set |
+| `RESEND_API_KEY` / `RESEND_FROM` | – | Send real email over HTTPS through [Resend](https://resend.com). Use this on hosts that block SMTP ports (Render's free tier does). `RESEND_FROM` must be on a domain verified in Resend. Preferred over SMTP when set |
+| `SMTP_HOST` / `SMTP_PORT` | – / `587` | Set `SMTP_HOST` to send real email over SMTP instead. Leave both this and `RESEND_API_KEY` empty to stay simulated |
+| `APP_URL` | `RENDER_EXTERNAL_URL` | Public base URL used in password-reset links. Reset by email is offered only when this **and** an email provider (`RESEND_API_KEY` or `SMTP_HOST`) are set |
 | `PASSWORD_RESET_MINUTES` | `30` | How long a reset link stays valid (single use) |
 | `DEMO_PUBLIC_LOGIN` | off | `1` adds a **Try the demo** button that signs anyone with the URL in as a manager (account `DEMO_PUBLIC_EMAIL`, default `demo@flowforge.demo`, no password). For judging only: turn it off afterwards |
 | `DEMO_SESSION_HOURS` | `1` | Lifetime of a demo session |
@@ -254,7 +256,7 @@ FlowForge/
 │   ├── tests/
 │   └── create_admin.py      # first-admin bootstrap
 ├── database/                # schema notes
-├── docs/                    # API, ARCHITECTURE, DEPLOYMENT, OLOSTEP, CRUSTDATA
+├── docs/                    # API, ARCHITECTURE, DEPLOYMENT, SYSTEMS, OLOSTEP, CRUSTDATA
 ├── src/
 │   ├── app/                 # routes, login, api
 │   ├── components/          # workflow graph, approvals, audit timeline, UI kit
@@ -270,6 +272,7 @@ FlowForge/
 
 - [API](docs/API.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Systems of record and email](docs/SYSTEMS.md)
 - [Olostep integration (market intelligence)](docs/OLOSTEP.md)
 - [Crustdata integration (company, people and hiring data)](docs/CRUSTDATA.md)
 - [Deployment](docs/DEPLOYMENT.md)

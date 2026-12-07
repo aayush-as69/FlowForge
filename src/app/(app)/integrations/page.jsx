@@ -7,7 +7,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { Async, Badge, Button, Card, EmptyState, FilterBar, Kv, PageHeader, SearchInput, Segmented, Stat, cn } from "@/components/ui";
 import { ConfirmDialog, Modal, useToast } from "@/components/overlay";
 import { relTime } from "@/lib/format";
-import { envHelpFor, failureRate, filterIntegrations, integrationState, monogram } from "@/lib/ops";
+import { envHelpFor, failureRate, filterIntegrations, integrationState, isNative, monogram } from "@/lib/ops";
 
 // Brand-neutral logo colours per integration key; the mark is an inline SVG monogram (no external images).
 const HUES = { erp: "#0F6CBD", vendor_db: "#7C3AED", hr: "#EA580C", crm: "#0891B2", email: "#2563EB", accounting: "#059669", documents: "#0D9488", market_intel: "#DB2777" };
@@ -71,7 +71,7 @@ function Details({ i, canManage, busy, onCheck, onToggle }) {
       <div className="flex items-center gap-3"><Logo i={i} size={48} /><div className="min-w-0"><StateBadge i={i} /><p className="mt-1 text-sm text-slate-600">{i.description}</p></div></div>
       <dl className="rounded-md px-3 ring-1 ring-inset ring-slate-200 divide-y divide-slate-100">
         <Kv label="Provider">{i.provider}</Kv>
-        <Kv label="Mode">{i.mode === "live" ? "Live — talks to the real service" : "Simulated — realistic adapter, no external calls"}</Kv>
+        <Kv label="Mode">{i.mode === "live" ? (isNative(i) ? "Live — a real system of record inside FlowForge" : "Live — talks to the real service") : "Simulated — realistic adapter, no external calls"}</Kv>
         <Kv label="Status">{s.label}</Kv>
         <Kv label="Last checked">{relTime(i.last_checked_at)}</Kv>
         <Kv label="Latency">{i.latency_ms ? `${i.latency_ms} ms` : "—"}</Kv>
@@ -89,7 +89,7 @@ function Details({ i, canManage, busy, onCheck, onToggle }) {
               ))}
             </ul>
           </>
-        ) : <p className="text-sm text-slate-600">This integration runs on a simulated adapter behind the same interface a live API would implement. It needs no configuration here; connect or disconnect it to see how the exception engine responds.</p>}
+        ) : <p className="text-sm text-slate-600">{isNative(i) ? "This is a FlowForge-native system of record: its data lives in your database, so there is nothing to configure. Connect or disconnect it to see how the exception engine responds." : "This integration runs on a simulated adapter behind the same interface a live API would implement. It needs no configuration here; connect or disconnect it to see how the exception engine responds."}</p>}
       </div>
       {canManage && (
         <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
@@ -125,7 +125,7 @@ export default function Integrations() {
 
   return (
     <>
-      <PageHeader title="Integrations" subtitle="Enterprise systems FlowForge acts through. Adapters are simulated unless the server is configured for the live service (email and market intelligence can run live). Disconnect one to watch the exception engine respond." />
+      <PageHeader title="Integrations" subtitle="Enterprise systems FlowForge acts through. ERP, accounting, CRM, HR, vendors and documents are live systems of record in your database; email, market intelligence and company data go live when their keys are set. Disconnect one to watch the exception engine respond." />
       {error && <div role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
       <Async state={state} skeletonRows={4} empty={Object.assign((d) => !d.length, { element: <Card><EmptyState title="No integrations registered" /></Card> })}>
         {(list) => {

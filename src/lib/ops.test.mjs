@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inDateRange, elapsed, progressPct, vendorDelta, scoreTone, filterVendors, groupPolicies, integrationState, filterIntegrations, validateProcurementForm, failureRate, monogram, envHelpFor } from "./ops.js";
+import { inDateRange, elapsed, progressPct, vendorDelta, scoreTone, filterVendors, groupPolicies, integrationState, filterIntegrations, validateProcurementForm, failureRate, monogram, envHelpFor, isNative } from "./ops.js";
 
 test("inDateRange honours the range and treats zone-less timestamps as UTC", () => {
   const now = Date.parse("2026-12-06T12:00:00Z");
@@ -54,6 +54,15 @@ test("integration state distinguishes live, simulated, degraded and disconnected
   assert.equal(monogram("Vendor Database"), "VD");
   assert.ok(envHelpFor("email").vars.some(([k]) => k === "SMTP_HOST"));
   assert.equal(envHelpFor("erp"), null);
+  const resend = envHelpFor("email").vars.find(([k]) => k === "RESEND_API_KEY");
+  assert.ok(resend && resend[2] === true); // the HTTPS email path is documented and marked as the switch to live
+});
+
+test("isNative recognises live systems of record, not live third-party services", () => {
+  assert.equal(isNative({ mode: "live", provider: "FlowForge ERP (system of record)" }), true);
+  assert.equal(isNative({ mode: "live", provider: "Resend (HTTPS email API)" }), false);
+  assert.equal(isNative({ mode: "mock", provider: "FlowForge ERP (system of record)" }), false);
+  assert.equal(isNative({ mode: "live" }), false);
 });
 
 test("validateProcurementForm", () => {

@@ -364,3 +364,104 @@ class WorkflowDefinitionRecord(Base):
     created_by: Mapped[int | None] = mapped_column(_fk("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# --- FlowForge-native systems of record (ERP, accounting, CRM, HR, documents, vendor orders) ---------------------------
+# Real, persistent data that the corresponding adapters read and write. They are not mocks: a purchase order posted to
+# the ERP is a row you can query, and a commitment lowers the cost centre's remaining budget.
+
+
+class CostCenter(Base):
+    __tablename__ = "cost_centers"
+    __table_args__ = (UniqueConstraint("org_id", "code", name="uq_cost_centers_org_code"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
+    code: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(120))
+    department: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    manager: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    location: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    annual_budget: Mapped[int] = mapped_column(Integer, default=4_800_000)
+
+
+class Stakeholder(Base):
+    __tablename__ = "stakeholders"
+    __table_args__ = (Index("ix_stakeholders_org_email", "org_id", "email"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
+    name: Mapped[str] = mapped_column(String(200))
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    department: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    cost_center: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    manager: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    location: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+
+class Employee(Base):
+    __tablename__ = "employees"
+    __table_args__ = (UniqueConstraint("org_id", "employee_no", name="uq_employees_org_no"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
+    employee_no: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(200))
+    department: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="active")  # pending_joiner|active
+    equipment_status: Mapped[str] = mapped_column(String(40), default="none issued")
+
+
+class ErpDocument(Base):
+    __tablename__ = "erp_documents"
+    __table_args__ = (UniqueConstraint("org_id", "doc_type", "po_number", name="uq_erp_documents_org_type_po"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
+    doc_type: Mapped[str] = mapped_column(String(20), default="PO")
+    reference: Mapped[str] = mapped_column(String(80))
+    po_number: Mapped[str] = mapped_column(String(40))
+    vendor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    amount: Mapped[int] = mapped_column(Integer)
+    gl_account: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(20), default="posted")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LedgerEntry(Base):
+    __tablename__ = "ledger_entries"
+    __table_args__ = (UniqueConstraint("org_id", "kind", "po_number", name="uq_ledger_org_kind_po"),
+                      Index("ix_ledger_org_cost_center", "org_id", "cost_center"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
+    kind: Mapped[str] = mapped_column(String(20))  # commitment|invoice
+    reference: Mapped[str] = mapped_column(String(80))
+    po_number: Mapped[str] = mapped_column(String(40))
+    cost_center: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    amount: Mapped[int] = mapped_column(Integer)
+    variance: Mapped[int] = mapped_column(Integer, default=0)
+    matched: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class StoredDocument(Base):
+    __tablename__ = "stored_documents"
+    __table_args__ = (UniqueConstraint("org_id", "ref", name="uq_stored_documents_org_ref"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
+    name: Mapped[str] = mapped_column(String(300))
+    ref: Mapped[str] = mapped_column(String(400))
+    content: Mapped[str] = mapped_column(Text)
+    sha1: Mapped[str] = mapped_column(String(40))
+    size: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class VendorConfirmation(Base):
+    __tablename__ = "vendor_confirmations"
+    __table_args__ = (UniqueConstraint("org_id", "po_number", name="uq_vendor_confirmations_org_po"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
+    po_number: Mapped[str] = mapped_column(String(40))
+    vendor_id: Mapped[int] = mapped_column(Integer)
+    confirmation: Mapped[str] = mapped_column(String(40))
+    tracking: Mapped[str] = mapped_column(String(40))
+    eta_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.db import utcnow
 from app.core.security import hash_password
+from app.integrations.adapters import NATIVE_KEYS
 from app.models import (Approval, BusinessFunction, Decision, Integration, Organization, Policy, PurchaseOrder,
                         User, Vendor, Workflow, WorkflowException, WorkflowStep)
 from app.services import approvals as approval_service
@@ -98,16 +99,16 @@ LAPTOP = {"Apex Technologies": (82_000, 80_000), "Bluepeak Systems": (91_000, 77
           "Dealzone Traders": (69_000, 70_000), "Everline Computers": (88_000, 86_500)}
 
 INTEGRATIONS = [
-    ("erp", "ERP", "Purchase orders, GL postings and commitments", "SAP S/4HANA (simulated)",
+    ("erp", "ERP", "Purchase orders, GL postings and commitments", "FlowForge ERP (system of record)",
      ["Create purchase order", "Post GL commitment", "Read cost centres"]),
-    ("vendor_db", "Vendor Database", "Vendor master data, catalogs, availability and order confirmation", "Vendor Master (simulated)",
+    ("vendor_db", "Vendor Database", "Vendor master data, catalogs, availability and order confirmation", "FlowForge Vendor Master (system of record)",
      ["Search vendors", "Confirm availability", "Confirm order"]),
-    ("hr", "HR System", "Employee records, joiners and equipment entitlement", "Workday (simulated)", ["Verify new hire"]),
-    ("crm", "CRM", "Stakeholder, department and cost-centre context", "Salesforce (simulated)", ["Look up stakeholder"]),
-    ("email", "Email", "Notifications to vendors and requesters", "Microsoft 365 Mail (simulated)", ["Send email"]),
-    ("accounting", "Accounting", "Budget checks, commitments and invoice matching", "NetSuite (simulated)",
+    ("hr", "HR System", "Employee records, joiners and equipment entitlement", "FlowForge HR Directory (system of record)", ["Verify new hire"]),
+    ("crm", "CRM", "Stakeholder, department and cost-centre context", "FlowForge CRM (system of record)", ["Look up stakeholder"]),
+    ("email", "Email", "Notifications to vendors and requesters", "Email (simulated until SMTP or Resend is configured)", ["Send email"]),
+    ("accounting", "Accounting", "Budget checks, commitments and invoice matching", "FlowForge Ledger (system of record)",
      ["Check budget", "Reserve commitment", "Three-way match"]),
-    ("documents", "Document Storage", "Request archives and purchase order documents", "SharePoint (simulated)", ["Store document"]),
+    ("documents", "Document Storage", "Request archives and purchase order documents", "FlowForge Document Store (system of record)", ["Store document"]),
     ("market_intel", "Market Intelligence", "Live web research: market price benchmarks and vendor reputation signals",
      "Olostep (simulated until OLOSTEP_API_KEY is set)", ["Research market price", "Research vendor signals"]),
     ("people_data", "Company & People Data", "Live company, funding, headcount and founder data for sourcing and due diligence",
@@ -120,14 +121,20 @@ DATA_FUNCTIONS = {"expense_approval": "expense-approval", "it_access": "it-acces
 
 def ensure_integrations(db: Session, org: Organization) -> None:
     """Add integrations introduced after an organisation was first seeded. Idempotent."""
-    have = {k for (k,) in db.query(Integration.key).filter(Integration.org_id == org.id)}
-    added = False
+    existing = {i.key: i for i in db.query(Integration).filter(Integration.org_id == org.id)}
+    changed = False
     for key, name, desc, provider, caps in INTEGRATIONS:
-        if key not in have:
-            db.add(Integration(org_id=org.id, key=key, name=name, description=desc, provider=provider, mode="mock",
-                               status="connected", latency_ms=60, last_checked_at=utcnow(), capabilities=caps))
-            added = True
-    if added:
+        row = existing.get(key)
+        if row is None:
+            db.add(Integration(org_id=org.id, key=key, name=name, description=desc, provider=provider,
+                               mode="live" if key in NATIVE_KEYS else "mock", status="connected", latency_ms=60,
+                               last_checked_at=utcnow(), capabilities=caps))
+            changed = True
+        elif key in NATIVE_KEYS and (row.mode != "live" or "(simulated)" in (row.provider or "")):
+            # earlier versions simulated these systems; they are real system-of-record adapters now
+            row.mode, row.provider = "live", provider
+            changed = True
+    if changed:
         db.commit()
 
 
@@ -198,8 +205,9 @@ def seed_base(db: Session, include_demo_users: bool = True) -> Organization:
                       compliance_score=comp, contact_email=email,
                       notes=None if approved else "Not onboarded: failed compliance review"))
     for key, name, desc, provider, caps in INTEGRATIONS:
-        db.add(Integration(org_id=org.id, key=key, name=name, description=desc, provider=provider, mode="mock",
-                           status="connected", latency_ms=60, last_checked_at=utcnow(), capabilities=caps))
+        db.add(Integration(org_id=org.id, key=key, name=name, description=desc, provider=provider,
+                           mode="live" if key in NATIVE_KEYS else "mock", status="connected", latency_ms=60,
+                           last_checked_at=utcnow(), capabilities=caps))
     ensure_data_functions(db, org)
     db.commit()
     return org

@@ -8,7 +8,7 @@ Supported step types:
   rule      check conditions on those fields; on failure either flag the case for approval or block it for review
   approval  ask a person with at least the given role (always, or only when an earlier rule flagged the case)
   notify    record a notification (audit-logged). With channel "email" it also sends a real email through the email
-            integration (live only when SMTP is configured; otherwise the send is simulated), to the person who started
+            integration (live only when an email provider is configured; otherwise the send is simulated), to the person who started
             the workflow ("to": "requester") or to a fixed address. Dry runs and tests never send anything.
 
 Limits worth knowing: steps run in order (no parallel branches or timers).

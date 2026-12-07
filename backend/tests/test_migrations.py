@@ -35,7 +35,7 @@ def test_upgrade_creates_the_schema_and_round_trips():
         conn = psycopg2.connect(url.replace("+psycopg2", ""))
         cur = conn.cursor()
         cur.execute("select version_num from flowforge.alembic_version")
-        assert cur.fetchone()[0].startswith("0006")
+        assert cur.fetchone()[0].startswith("0007")
         cur.execute("select column_default from information_schema.columns where table_schema='flowforge' and table_name='users' "
                     "and column_name='session_version'")
         assert cur.fetchone()[0] == "0"

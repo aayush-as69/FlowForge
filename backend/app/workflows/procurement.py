@@ -299,8 +299,10 @@ def _org_name(sctx: StepContext) -> str | None:
 
 def erp_update(sctx: StepContext) -> StepResult:
     po = _po_for(sctx)
-    erp = sctx.tool("erp.create_purchase_order", po={"po_number": po.po_number, "vendor_id": po.vendor_id, "total": po.total})
-    acc = sctx.tool("accounting.reserve_commitment", po_number=po.po_number, amount=po.total)
+    r, ctx = sctx.request, sctx.ctx
+    cost_center = (ctx.get("stakeholder") or {}).get("cost_center", "CC-GENERAL")
+    erp = sctx.tool("erp.create_purchase_order", po={"po_number": po.po_number, "vendor_id": po.vendor_id, "total": po.total, "category": r.category})
+    acc = sctx.tool("accounting.reserve_commitment", po_number=po.po_number, amount=po.total, cost_center=cost_center)
     po.erp_ref, po.accounting_ref = erp["erp_ref"], acc["accounting_ref"]
     return StepResult(output={"erp": erp, "accounting": acc}, decision="ERP and accounting updated",
                       reason=f"PO posted as {erp['erp_ref']}; commitment {acc['accounting_ref']}")
