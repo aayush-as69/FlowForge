@@ -54,7 +54,7 @@ function List() {
         <div className="font-medium text-slate-900 group-hover:text-accent-700">{w.title}</div>
         <div className="text-xs text-slate-500">{titleCase(w.function_key)}</div>
       </Link>) },
-    { key: "status", header: "Status", sort: (w) => w.status, render: (w) => <div className="flex flex-wrap items-center gap-1"><StatusBadge status={w.status} />{w.pending_approvals > 0 && <Badge tone="amber">{w.pending_approvals} pending</Badge>}</div> },
+    { key: "status", header: "Status", sort: (w) => w.status, render: (w) => <div className="flex flex-wrap items-center gap-1">{w.status === "waiting_human" && w.pending_approvals > 0 ? <Badge tone="amber">Waiting · {w.pending_approvals} pending</Badge> : <><StatusBadge status={w.status} />{w.pending_approvals > 0 && <Badge tone="amber">{w.pending_approvals} pending</Badge>}</>}</div> },
     { key: "progress", header: "Progress", sort: (w) => progressPct(w.progress), render: (w) => <ProgressCell w={w} /> },
     { key: "amount", header: "Amount", align: "right", sort: (w) => w.amount ?? -1, render: (w) => inr(w.amount) },
     { key: "requester", header: "Requester", sort: (w) => w.requester || "", render: (w) => <span className="text-slate-600">{w.requester || "—"}</span> },

@@ -109,7 +109,7 @@ test("workflows list: shows rows, status/function filters and an empty state wit
   })(globalThis.fetch);
   render(app(h(Workflows)));
   await waitFor(() => assert.ok(screen.getByText("Laptops")));
-  assert.ok(screen.getByText("1 pending"));
+  assert.ok(screen.getByText("Waiting · 1 pending"));
   fireEvent.click(screen.getByText("Failed"));
   await waitFor(() => assert.ok(screen.getByText("No workflows match")));
   fireEvent.click(screen.getAllByText("Clear filters")[0]);

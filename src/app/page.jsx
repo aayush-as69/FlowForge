@@ -41,20 +41,33 @@ export default function Landing() {
 
       <section className="border-b border-slate-200 bg-gradient-to-b from-slate-50 to-white">
         <div className="mx-auto max-w-6xl px-5 pb-14 pt-16 md:pt-24">
-          <div className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-600">FlowForge</div>
-          <h1 className="mt-3 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight md:text-6xl">Automate the function.<br /><span className="text-slate-400">Not just the task.</span></h1>
-          <p className="mt-5 max-w-2xl text-lg leading-relaxed text-slate-600">AI-native automation that takes business functions from the first input to the finished outcome, while humans handle only the decisions that require judgment.</p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/login" className="rounded-md bg-accent-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-accent-700">Run the procurement demo →</Link>
-            <a href="#gap" className="rounded-md px-5 py-3 text-sm font-semibold text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50">See the difference</a>
-          </div>
-          <div className="mt-12 flex flex-wrap items-center gap-2 text-xs">
-            {STAGES.map((s, i) => (
-              <span key={s} className="flex items-center gap-2">
-                <span className={`rounded-md px-2.5 py-1.5 font-medium ring-1 ring-inset ${s === "Outcome" ? "bg-ink-900 text-white ring-ink-900" : "bg-white text-slate-700 ring-slate-300"}`}>{s}</span>
-                {i < STAGES.length - 1 && <span className="text-slate-300">→</span>}
-              </span>
-            ))}
+          <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-14">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-600">FlowForge</div>
+              <h1 className="mt-3 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight md:text-6xl">Automate the function.<br /><span className="text-slate-500">Not just the task.</span></h1>
+              <p className="mt-5 max-w-2xl text-lg leading-relaxed text-slate-600">AI-native automation that takes business functions from the first input to the finished outcome, while humans handle only the decisions that require judgment.</p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Link href="/login" className="rounded-md bg-accent-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-accent-700">Run the procurement demo →</Link>
+                <a href="#gap" className="rounded-md px-5 py-3 text-sm font-semibold text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50">See the difference</a>
+              </div>
+              <div className="mt-12 flex flex-wrap items-center gap-2 text-xs lg:hidden">
+                {STAGES.map((s, i) => (
+                  <span key={s} className="flex items-center gap-2">
+                    <span className={`rounded-md px-2.5 py-1.5 font-medium ring-1 ring-inset ${s === "Outcome" ? "bg-ink-900 text-white ring-ink-900" : "bg-white text-slate-700 ring-slate-300"}`}>{s}</span>
+                    {i < STAGES.length - 1 && <span className="text-slate-300">→</span>}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <ol aria-label="How FlowForge runs a function" className="hidden rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:block">
+              {STAGES.map((s, i) => (
+                <li key={s} className="relative flex items-center gap-3 pb-3 last:pb-0">
+                  {i < STAGES.length - 1 && <span aria-hidden className="absolute left-[11px] top-6 h-full w-px bg-slate-200" />}
+                  <span className={`relative grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ring-1 ring-inset ${s === "Outcome" ? "bg-ink-900 text-white ring-ink-900" : "bg-white text-slate-600 ring-slate-300"}`}>{i + 1}</span>
+                  <span className={`text-sm ${s === "Outcome" ? "font-semibold text-slate-900" : "text-slate-700"}`}>{s}</span>
+                </li>
+              ))}
+            </ol>
           </div>
           <figure className="mt-12 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10">
             <div className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-3 py-2" aria-hidden="true">
