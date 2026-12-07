@@ -40,6 +40,8 @@ FUNCTIONS = [
      "Request → risk check → admin approval → requester emailed"),
     ("invoice_processing", "Invoice Processing", "Invoices under the payment limit are accepted; larger ones go to an approver; missing amounts are blocked.", "active",
      "Invoice → amount check → approver → ready to post"),
+    ("sourcing", "Company Sourcing", "Recently funded companies by city and round, with headcount and founders, from Crustdata.", "active",
+     "Request → search filters → Crustdata → shortlist"),
     ("finance_ops", "Finance Operations", "Invoice matching, payment runs and month-end reconciliation.", "coming_soon",
      "Invoice → match → approve → pay → reconcile"),
     ("employee_onboarding", "Employee Onboarding", "Accounts, equipment, access and orientation for every new joiner.", "coming_soon",
@@ -117,6 +119,7 @@ INTEGRATIONS = [
 
 
 DATA_FUNCTIONS = {"expense_approval": "expense-approval", "it_access": "it-access-request", "invoice_processing": "invoice-processing"}  # function key -> builder template that defines it
+CODE_FUNCTIONS = {"sourcing"}  # added after the first release, so existing organisations need the row too
 
 
 def ensure_integrations(db: Session, org: Organization) -> None:
@@ -139,18 +142,20 @@ def ensure_integrations(db: Session, org: Organization) -> None:
 
 
 def ensure_data_functions(db: Session, org: Organization) -> None:
-    """Functions defined purely as data (a builder spec), no Python workflow module. Idempotent, so existing databases
+    """Functions defined purely as data (a builder spec), plus later code functions. Idempotent, so existing databases
     pick them up on the next start."""
     from app.models import WorkflowDefinitionRecord
     from app.services.builder_templates import BY_KEY
 
     changed = False
     for i, (key, name, desc, status, outcome) in enumerate(FUNCTIONS):
-        if key not in DATA_FUNCTIONS:
+        if key not in DATA_FUNCTIONS and key not in CODE_FUNCTIONS:
             continue
         if not db.query(BusinessFunction).filter_by(org_id=org.id, key=key).first():
             db.add(BusinessFunction(org_id=org.id, key=key, name=name, description=desc, status=status, outcome=outcome, sort_order=i))
             changed = True
+        if key in CODE_FUNCTIONS:
+            continue
         tpl = BY_KEY[DATA_FUNCTIONS[key]]
         existing = db.query(WorkflowDefinitionRecord).filter_by(org_id=org.id, key=key).order_by(WorkflowDefinitionRecord.version.desc()).first()
         if existing is not None:

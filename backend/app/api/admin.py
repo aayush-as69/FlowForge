@@ -1,5 +1,6 @@
 """Policies, vendors, integrations, audit, dashboard and function catalogue."""
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
@@ -11,7 +12,8 @@ from app.integrations import crustdata, olostep
 from app.integrations.adapters import check_health, email_is_live
 from app.models import AuditEvent, BusinessFunction, Integration, Policy, Vendor, Workflow
 from app.schemas.api import IntegrationUpdate, PolicyUpdate, SimulateIn, VendorUpdate
-from app.services import audit, dashboard, policy_engine, policy_simulator
+from app.services import audit, dashboard, policy_engine, policy_simulator, runner
+from app.workflows import sourcing
 
 policies_router = APIRouter(prefix="/policies", tags=["policies"])
 vendors_router = APIRouter(prefix="/vendors", tags=["vendors"])
@@ -204,6 +206,31 @@ def get_function(key: str, db: Session = Depends(get_db), user=Depends(require("
          .order_by(WorkflowDefinitionRecord.version.desc()).first())
     recent = (db.query(Workflow).filter(Workflow.org_id == user.org_id, Workflow.function_key == key)
               .order_by(Workflow.id.desc()).limit(10).all())
+    definition = None
+    if key == sourcing.FUNCTION_KEY:  # built in code, so it is not in the builder's table
+        definition = {"run_path": "/functions/sourcing/run", "example": sourcing.EXAMPLE,
+                      "steps": [{"name": s.name, "type": "crustdata" if s.allowed_tools else "extract"} for s in sourcing.DEFINITION.steps]}
+    elif d:
+        definition = {"id": d.id, "version": d.version, "run_path": f"/builder/definitions/{d.id}/run",
+                      "steps": [{"name": s["name"], "type": s["type"]} for s in d.spec["steps"]]}
     return {"key": f.key, "name": f.name, "description": f.description, "status": f.status, "outcome": f.outcome,
-            "definition": {"id": d.id, "version": d.version, "steps": [{"name": s["name"], "type": s["type"]} for s in d.spec["steps"]]} if d else None,
+            "definition": definition,
             "recent": [{"id": w.id, "title": w.title, "status": w.status, "outcome": w.outcome} for w in recent]}
+
+
+class SourcingRunIn(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+
+
+@functions_info_router.post("/sourcing/run", status_code=201)
+def run_sourcing(body: SourcingRunIn, bg: BackgroundTasks, db: Session = Depends(get_db),
+                 user=Depends(require("workflows:operate"))):
+    try:
+        wf = sourcing.start(db, user, body.text)
+    except sourcing.QueryError as e:
+        raise HTTPException(422, str(e))
+    audit.record(db, org_id=user.org_id, workflow_id=wf.id, actor_type="user", actor=user.name,
+                 action="workflow.submitted", input={"definition": sourcing.DEFINITION_KEY}, status="submitted")
+    db.commit()
+    bg.add_task(runner.submit, wf.id)
+    return ser.ser_workflow(wf)
