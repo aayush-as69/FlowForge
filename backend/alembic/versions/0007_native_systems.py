@@ -8,7 +8,6 @@ down_revision = "0006_request_uniqueness_indexes"
 branch_labels = None
 depends_on = None
 SCHEMA = "flowforge"
-ORG = sa.ForeignKey(f"{SCHEMA}.organizations.id")
 
 
 def _tables() -> set[str]:
@@ -17,7 +16,7 @@ def _tables() -> set[str]:
 
 def _create(name: str, *cols, **kw) -> None:
     if name not in _tables():
-        op.create_table(name, sa.Column("id", sa.Integer, primary_key=True), sa.Column("org_id", sa.Integer, ORG, nullable=False), *cols,
+        op.create_table(name, sa.Column("id", sa.Integer, primary_key=True), sa.Column("org_id", sa.Integer, sa.ForeignKey(f"{SCHEMA}.organizations.id"), nullable=False), *cols,
                         schema=SCHEMA, **kw)
 
 
