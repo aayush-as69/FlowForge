@@ -270,7 +270,7 @@ export function DeltaBadge({ value, goodWhen = "up", suffix = "%" }) {
 export function Progress({ value, tone = "blue", label }) {
   const c = { blue: "bg-accent-600", green: "bg-emerald-500", amber: "bg-amber-500", red: "bg-red-500" }[tone];
   const v = Math.max(0, Math.min(100, value || 0));
-  return <div className="h-1.5 w-full rounded-full bg-slate-100" role="progressbar" aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100} aria-label={label}><div className={cn("h-1.5 rounded-full transition-all", c)} style={{ width: `${v}%` }} /></div>;
+  return <div className="h-1.5 w-full rounded-full bg-slate-100" role="progressbar" aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100} aria-label={label}><div className={cn("h-1.5 rounded-full transition-[width] duration-300 ease-[var(--ease-out)]", c)} style={{ width: `${v}%` }} /></div>;
 }
 
 export function Avatar({ name, className }) {

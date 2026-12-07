@@ -17,7 +17,7 @@ function FunctionTile({ f }) {
   const active = f.status === "active";
   const Icon = ICONS[f.key] || Briefcase;
   const body = (
-    <Card className={cn("group relative flex h-full flex-col p-5 transition-all", active ? "hover:-translate-y-0.5 hover:border-accent-300 hover:shadow-md" : "bg-slate-50/60")}>
+    <Card className={cn("group relative flex h-full flex-col p-5 transition-[transform,box-shadow,border-color]", active ? "hover:-translate-y-0.5 hover:border-accent-300 hover:shadow-md" : "bg-slate-50/60")}>
       <div className="flex items-start justify-between gap-2">
         <span className={cn("grid size-10 place-items-center rounded-lg", active ? "bg-accent-50 text-accent-600" : "bg-slate-100 text-slate-400")}><Icon className="size-5" aria-hidden /></span>
         <Badge tone={active ? "green" : "slate"}><span className={cn("size-1.5 rounded-full", active ? "bg-emerald-500" : "bg-slate-400")} />{active ? "Active" : "Coming soon"}</Badge>

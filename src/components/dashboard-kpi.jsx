@@ -20,7 +20,7 @@ export function KpiCard({ label, value, hint, tone = "slate", icon: Icon, href, 
   const t = TONE[tone];
   const hasDelta = delta !== undefined;
   const body = (
-    <div className={cn("group flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,.04)] transition-all", href && "hover:-translate-y-px hover:border-slate-300 hover:shadow-md")}>
+    <div className={cn("group flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,.04)] transition-[transform,box-shadow,border-color]", href && "hover:-translate-y-px hover:border-slate-300 hover:shadow-md")}>
       <div className="flex items-start justify-between gap-2">
         <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</div>
         {Icon && <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", t.chip)}><Icon className="size-4" aria-hidden /></span>}

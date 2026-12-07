@@ -3,10 +3,23 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import { X, CircleCheck, CircleAlert, Info } from "lucide-react";
 import { Button, cn } from "@/components/ui";
 
+/** Keeps a surface mounted for `ms` after it closes so its exit animation can play. */
+function usePresence(open, ms = 120) {
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  useEffect(() => {
+    if (open) return undefined;
+    const t = setTimeout(() => setMounted(false), ms);
+    return () => clearTimeout(t);
+  }, [open, ms]);
+  return open || mounted;
+}
+
 /** Modal dialog: focus moves in, Escape and the backdrop close it, Tab stays inside, focus returns to the opener. */
 export function Modal({ open, onClose, title, description, children, footer, size = "md" }) {
   const ref = useRef(null);
   const titleId = useId();
+  const present = usePresence(open, 140);
   useEffect(() => {
     if (!open) return undefined;
     const opener = document.activeElement;
@@ -28,10 +41,10 @@ export function Modal({ open, onClose, title, description, children, footer, siz
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prevOverflow; opener?.focus?.(); };
   }, [open, onClose]);
-  if (!open) return null;
+  if (!present) return null;
   const width = { sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl" }[size];
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center p-4">
+    <div className="fixed inset-0 z-50 grid place-items-center p-4" data-state={open ? "open" : "closed"}>
       <div className="ff-overlay absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
         className={cn("ff-pop relative flex max-h-[90vh] w-full flex-col rounded-xl bg-white shadow-2xl ring-1 ring-slate-200 focus:outline-none", width)}>
@@ -71,7 +84,10 @@ const TONE = { success: "text-emerald-600", error: "text-red-600", info: "text-a
 
 export function ToastProvider({ children }) {
   const [items, setItems] = useState([]);
-  const dismiss = useCallback((id) => setItems((l) => l.filter((t) => t.id !== id)), []);
+  const dismiss = useCallback((id) => {
+    setItems((l) => l.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+    setTimeout(() => setItems((l) => l.filter((t) => t.id !== id)), 120);
+  }, []);
   const push = useCallback((message, tone = "info", ms = 4500) => {
     const id = Math.random().toString(36).slice(2);
     setItems((l) => [...l.slice(-3), { id, message, tone }]);
@@ -86,7 +102,7 @@ export function ToastProvider({ children }) {
         {items.map((t) => {
           const Icon = ICON[t.tone];
           return (
-            <div key={t.id} role={t.tone === "error" ? "alert" : "status"} className="ff-toast pointer-events-auto flex items-start gap-2.5 rounded-lg bg-white p-3 text-sm shadow-lg ring-1 ring-slate-200">
+            <div key={t.id} data-state={t.leaving ? "closed" : "open"} role={t.tone === "error" ? "alert" : "status"} className="ff-toast pointer-events-auto flex items-start gap-2.5 rounded-lg bg-white p-3 text-sm shadow-lg ring-1 ring-slate-200">
               <Icon className={cn("mt-0.5 size-4 shrink-0", TONE[t.tone])} />
               <span className="flex-1 text-slate-800">{t.message}</span>
               <button type="button" aria-label="Dismiss" onClick={() => dismiss(t.id)} className="text-slate-400 hover:text-slate-700"><X className="size-3.5" /></button>
@@ -105,6 +121,7 @@ export const useToast = () => useContext(ToastCtx) || NOOP;
 /** items: [{ label, onClick, href, danger, disabled, icon }]. Closes on outside click / Escape; arrow keys move between items. */
 export function Menu({ trigger, items, align = "right", label = "Menu" }) {
   const [open, setOpen] = useState(false);
+  const present = usePresence(open, 100);
   const box = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
@@ -125,8 +142,8 @@ export function Menu({ trigger, items, align = "right", label = "Menu" }) {
   return (
     <div className="relative inline-block" ref={box}>
       <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)} className="rounded-md focus-visible:outline-2">{trigger}</button>
-      {open && (
-        <div role="menu" className={cn("ff-drop absolute z-40 mt-1 min-w-44 rounded-lg bg-white p-1 shadow-lg ring-1 ring-slate-200", align === "right" ? "right-0" : "left-0")}>
+      {present && (
+        <div role="menu" data-state={open ? "open" : "closed"} className={cn("ff-drop absolute z-40 mt-1 min-w-44 rounded-lg bg-white p-1 shadow-lg ring-1 ring-slate-200", align === "right" ? "right-0 origin-top-right" : "left-0 origin-top-left")}>
           {items.map((it) => (
             <button key={it.label} role="menuitem" type="button" disabled={it.disabled}
               onClick={() => { setOpen(false); it.onClick?.(); }}
