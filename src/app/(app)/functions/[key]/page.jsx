@@ -9,7 +9,7 @@ import { Async, Badge, Button, Card, CardHeader, EmptyState, PageHeader, StatusB
 import { useToast } from "@/components/overlay";
 import { problemsOf } from "@/lib/builder";
 
-// Generic page for functions defined as data (a published builder workflow). Procurement has its own richer page.
+// Generic page for functions defined as data (a published builder workflow) and Company Sourcing. Procurement has its own richer page.
 export default function FunctionPage() {
   const { key } = useParams();
   const { can } = useAuth();
@@ -23,7 +23,7 @@ export default function FunctionPage() {
   const start = async (def) => {
     setBusy(true); setError(null);
     try {
-      const wf = await api(`/builder/definitions/${def.id}/run`, { method: "POST", body: { text } });
+      const wf = await api(def.run_path || `/builder/definitions/${def.id}/run`, { method: "POST", body: { text } });
       router.push(`/workflows/${wf.id}`);
     } catch (e) { setError(problemsOf(e)[0]); toast.error(problemsOf(e)[0]); setBusy(false); }
   };
@@ -46,10 +46,10 @@ export default function FunctionPage() {
                 </ol>
               </Card>
               <Card>
-                <CardHeader title="Submit a request" subtitle="Describe it in plain words; the workflow decides what needs a person." />
+                <CardHeader title="Submit a request" subtitle={f.key === "sourcing" ? "Name a city; add a funding round and a time window if you like. A live search spends Crustdata credits." : "Describe it in plain words; the workflow decides what needs a person."} />
                 <div className="space-y-2 p-4">
                   <label htmlFor="fn-text" className="block text-xs font-medium text-slate-600">Request</label>
-                  <textarea id="fn-text" className={`${inputCls} h-24 py-2`} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Team lunch ₹3,200" disabled={!can("workflows:operate")} />
+                  <textarea id="fn-text" className={`${inputCls} h-24 py-2`} value={text} onChange={(e) => setText(e.target.value)} placeholder={`e.g. ${f.definition.example || "Team lunch ₹3,200"}`} disabled={!can("workflows:operate")} />
                   {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
                   <Button variant="primary" loading={busy} disabled={!text.trim() || !can("workflows:operate")} onClick={() => start(f.definition)}>Start workflow</Button>
                 </div>

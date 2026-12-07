@@ -1,12 +1,12 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Briefcase, FileText, KeyRound, Receipt, ShoppingCart, Sparkles } from "lucide-react";
+import { ArrowRight, Briefcase, Building2, FileText, KeyRound, Receipt, ShoppingCart, Sparkles } from "lucide-react";
 import { useApi } from "@/lib/hooks";
 import { Async, Badge, Card, EmptyState, FilterBar, PageHeader, SearchInput, Segmented, cn } from "@/components/ui";
 
 const REUSED = ["Workflow engine", "Decision engine", "Exception engine", "Approval system", "Policy engine", "Audit system", "Integration layer", "AI orchestration"];
-const ICONS = { procurement: ShoppingCart, expense_approval: Receipt, it_access: KeyRound, invoice_processing: FileText };
+const ICONS = { procurement: ShoppingCart, expense_approval: Receipt, it_access: KeyRound, invoice_processing: FileText, sourcing: Building2 };
 
 function Stat({ label, value, href }) {
   const inner = <div><div className="tnum text-xl font-semibold text-slate-900">{value}</div><div className="text-xs text-slate-500">{label}</div></div>;
@@ -48,7 +48,7 @@ export default function Functions() {
   const [show, setShow] = useState("all");
   return (
     <>
-      <PageHeader title="Business functions" subtitle="FlowForge takes ownership of an entire function — from first input to finished outcome. Procurement is built in code; Expense Approval, IT Access and Invoice Processing are pure data on the same engines; the rest are planned." />
+      <PageHeader title="Business functions" subtitle="FlowForge takes ownership of an entire function — from first input to finished outcome. Procurement and Company Sourcing are built in code; Expense Approval, IT Access and Invoice Processing are pure data on the same engines; the rest are planned." />
       <FilterBar>
         <SearchInput className="w-full sm:w-64" value={q} onChange={setQ} placeholder="Search functions" label="Search functions" />
         <div className="max-w-full overflow-x-auto"><Segmented label="Show" value={show} onChange={setShow} options={[{ key: "all", label: "All" }, { key: "active", label: "Active" }, { key: "planned", label: "Planned" }]} /></div>
