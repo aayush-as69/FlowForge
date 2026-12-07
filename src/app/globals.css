@@ -83,3 +83,23 @@ body { background: #f8fafc; color: #0f172a; font-feature-settings: "cv11", "ss01
 }
 button:not(:disabled):active { transform: scale(.97); }
 a[role=button]:active { transform: scale(.97); }
+/* Keep the sidebar's scroll area subtle and consistent across browsers. */
+.ff-sidebar-nav {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  scrollbar-gutter: stable;
+}
+.ff-sidebar-nav:hover,
+.ff-sidebar-nav:focus-within {
+  scrollbar-color: rgb(100 116 139 / .65) transparent;
+}
+.ff-sidebar-nav::-webkit-scrollbar { width: 6px; }
+.ff-sidebar-nav::-webkit-scrollbar-track { background: transparent; }
+.ff-sidebar-nav::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: transparent;
+}
+.ff-sidebar-nav:hover::-webkit-scrollbar-thumb,
+.ff-sidebar-nav:focus-within::-webkit-scrollbar-thumb {
+  background: rgb(100 116 139 / .65);
+}
