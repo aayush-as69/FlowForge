@@ -202,7 +202,7 @@ export default function Analytics() {
 
               <Card>
                 <CardHeader title="Estimated savings" subtitle="An estimate from the assumptions below, not billing data" />
-                <div className="grid gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-4 [&>div]:bg-white [&>div]:p-4">
+                <div className="grid gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-4 [&>div]:bg-surface [&>div]:p-4">
                   <div><div className="text-xs font-semibold uppercase text-slate-500">Manual cost avoided</div><div className="tnum mt-1 text-xl font-semibold">{money(r.manual_cost, r.currency)}</div></div>
                   <div><div className="text-xs font-semibold uppercase text-slate-500">FlowForge cost</div><div className="tnum mt-1 text-xl font-semibold">{money(r.total_cost, r.currency)}</div><div className="mt-1 text-xs text-slate-500">AI {money(r.ai_cost, r.currency)} · API {money(r.api_cost, r.currency)} · Human {money(r.human_cost, r.currency)}</div></div>
                   <div><div className="text-xs font-semibold uppercase text-slate-500">Estimated savings</div><div className="mt-1 flex flex-wrap items-center gap-2"><span className="tnum text-xl font-semibold text-emerald-700">{money(r.savings, r.currency)}</span>{prev && pctChange(r.savings, prev.savings) !== null && <DeltaBadge value={pctChange(r.savings, prev.savings)} />}</div></div>

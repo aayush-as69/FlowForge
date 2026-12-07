@@ -2,12 +2,12 @@
 import { Bell, Flag, Inbox, ScanText, ShieldCheck, UserCheck } from "lucide-react";
 
 export const TYPE_META = {
-  trigger: { icon: Inbox, label: "Incoming request", chip: "bg-slate-800 text-white", text: "text-slate-700" },
+  trigger: { icon: Inbox, label: "Incoming request", chip: "bg-slate-800 text-slate-50", text: "text-slate-700" },
   extract: { icon: ScanText, label: "Understand request", chip: "bg-sky-100 text-sky-700", text: "text-sky-700", dot: "#0ea5e9" },
   rule: { icon: ShieldCheck, label: "Policy check", chip: "bg-violet-100 text-violet-700", text: "text-violet-700", dot: "#8b5cf6" },
   approval: { icon: UserCheck, label: "Human approval", chip: "bg-teal-100 text-teal-700", text: "text-teal-700", dot: "#14b8a6" },
   notify: { icon: Bell, label: "Notify", chip: "bg-slate-100 text-slate-600", text: "text-slate-600", dot: "#64748b" },
-  outcome: { icon: Flag, label: "Outcome", chip: "bg-slate-800 text-white", text: "text-slate-700" },
+  outcome: { icon: Flag, label: "Outcome", chip: "bg-slate-800 text-slate-50", text: "text-slate-700" },
 };
 
 // Dry-run result of a step → card ring, chip colour and label.

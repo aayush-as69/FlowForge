@@ -146,7 +146,7 @@ export default function Procurement() {
                     <div className="space-y-2">
                       <Field label="Request text sent by your system"><textarea className={cn(inputCls, "h-20 py-2")} value={text} onChange={(e) => setText(e.target.value)} /></Field>
                       <div className="text-xs font-medium text-slate-600">Equivalent call — <code className="font-mono">POST /api/requests</code> (cookie session or Bearer token):</div>
-                      <pre className="overflow-x-auto rounded-md bg-ink-900 p-3 font-mono text-xs leading-relaxed text-slate-200">{curl}</pre>
+                      <pre className="overflow-x-auto ff-dark-panel rounded-md bg-ink-900 p-3 font-mono text-xs leading-relaxed text-slate-200">{curl}</pre>
                       {apiDocs && <p className="text-xs text-slate-500">Interactive API docs: <a className="text-accent-600 underline" href="/api/docs" target="_blank">/api/docs</a></p>}
                     </div>
                   )}
