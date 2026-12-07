@@ -21,4 +21,5 @@ def get(key: str, db=None) -> WorkflowDefinition:
     if key not in DEFINITIONS:
         # lazy import so function packages self-register
         import app.workflows.procurement  # noqa: F401
+        import app.workflows.sourcing  # noqa: F401
     return DEFINITIONS[key]

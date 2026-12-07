@@ -99,9 +99,41 @@ function MarketView({ out }) {
   );
 }
 
+const usd = (v) => (v == null ? "—" : v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${v.toLocaleString("en-US")}`);
+
+function CompaniesView({ out }) {
+  const live = out.delivery === "crustdata";
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={live ? "green" : "slate"}>{live ? <Globe className="size-3" aria-hidden /> : <FlaskConical className="size-3" aria-hidden />}{live ? "Live · Crustdata" : "Simulated"}</Badge>
+        {live && <Badge>{out.credits_used} credits{out.credits_estimated ? " (estimated)" : ""}</Badge>}
+      </div>
+      {out.companies.length === 0 ? <p className="text-sm text-slate-600">{live ? "No companies matched these filters." : out.notes}</p> : (
+        <ul className="divide-y divide-slate-100 rounded-md ring-1 ring-inset ring-slate-200">
+          {out.companies.map((c, i) => (
+            <li key={c.company_id ?? i} className="px-3 py-2 text-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-medium text-slate-900">{c.name || "Unnamed company"}</span><span className="tnum text-xs text-slate-600">{usd(c.round_amount_usd)} · {c.round_date || "date unknown"}</span></div>
+              <div className="text-xs text-slate-500">{[c.headquarters, c.domain, c.headcount != null && `${c.headcount} people`].filter(Boolean).join(" · ")}</div>
+              {c.founders?.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-x-3 text-xs">
+                  {c.founders.map((f, j) => /^https:\/\//.test(f.linkedin_url || "")
+                    ? <a key={j} href={f.linkedin_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-accent-600 hover:underline">{f.name || "Founder"}<ExternalLink className="size-3" aria-hidden /></a>
+                    : <span key={j} className="text-slate-700">{f.name}</span>)}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function StepOutput({ step }) {
   const o = step.output;
   if (!o) return <span className="text-xs text-slate-500">No output yet</span>;
+  if (step.key === "find_companies" && Array.isArray(o.companies)) return <CompaniesView out={o} />;
   if (step.key === "policy_check") return <PolicyList results={o.results} />;
   if (step.key === "vendor_evaluation" && o.offers) return <div className="space-y-2"><VendorTable offers={o.offers} selectedId={o.selected?.vendor_id} compact /><p className="text-sm text-slate-700">{o.recommendation}</p></div>;
   if (step.key === "market_check" && o.status) return <MarketView out={o} />;

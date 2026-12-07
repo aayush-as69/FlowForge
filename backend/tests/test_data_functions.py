@@ -46,9 +46,9 @@ def test_small_expense_completes_and_large_one_waits_for_a_manager(db, users):
     assert b["function_key"] == "expense_approval" and b["status"] == "waiting_human"
 
 
-def test_four_functions_are_active_and_the_data_ones_have_no_python_module(db, users):
+def test_active_functions_and_the_data_ones_have_no_python_module(db, users):
     active = {f["key"] for f in client_for("admin").get("/api/functions").json() if f["status"] == "active"}
-    assert active == {"procurement", "expense_approval", "it_access", "invoice_processing"}
+    assert active == {"procurement", "expense_approval", "it_access", "invoice_processing", "sourcing"}
 
 
 def test_it_access_and_invoice_functions_route_correctly(db, users):

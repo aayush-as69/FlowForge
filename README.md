@@ -4,7 +4,7 @@
 
 ### Automate the function. Not just the task.
 
-AI-native automation that takes a whole business function from first input to finished outcome: **Input → Understand → Plan → Decide → Execute → Verify → Resolve → Outcome**. Four functions ship: **Procurement** (code: a natural-language request becomes a validated, approved purchase order with a full audit trail) and **Expense Approval**, **IT Access Requests** and **Invoice Processing** (pure data: published Workflow Builder specs, with no Python module).
+AI-native automation that takes a whole business function from first input to finished outcome: **Input → Understand → Plan → Decide → Execute → Verify → Resolve → Outcome**. Five functions ship: **Procurement** (code: a natural-language request becomes a validated, approved purchase order with a full audit trail), **Company Sourcing** (code: a request becomes a shortlist of recently funded companies from Crustdata) and **Expense Approval**, **IT Access Requests** and **Invoice Processing** (pure data: published Workflow Builder specs, with no Python module).
 
 [![CI](https://github.com/aayush-as69/FlowForge/actions/workflows/ci.yml/badge.svg)](https://github.com/aayush-as69/FlowForge/actions/workflows/ci.yml)
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)
@@ -51,6 +51,7 @@ AI-native automation that takes a whole business function from first input to fi
 - **Audited like every tool** – scope `people_data:read` (not granted to the procurement agent unless a workflow opts in), idempotent replay with no second spend, and a `tool.crustdata.find_companies` audit event that records `credits_used`. Without `CRUSTDATA_API_KEY` it returns an empty, labelled result and never invents companies
 - **Contact enrichment with a cost preview** – `crustdata.preview_contact_cost` prices work emails / phones for chosen people (worst case, nothing called, nothing spent); `crustdata.enrich_contacts` (separate scope `people_data:contacts`) only runs when `approved_credits` covers that worst case and the organisation's daily budget has room, and unmatched people are free. CLI: `python backend/scripts/sf_ai_series_a.py --contacts` shows the price, `--approve-credits N` fetches
 - **Hiring-activity ranking** – `crustdata.rank_by_hiring` orders companies by job listings added in the latest window against the window before it (up / down / new), using one count-only `/job/search` `group_by` per 500 companies, so no listing rows are fetched. A count of 0 means no indexed postings, not that a company isn't hiring. CLI: `python backend/scripts/sf_ai_series_a.py --hiring`
+- **Company Sourcing function** – **Functions → Company Sourcing** runs `crustdata.find_companies` as a workflow, with the shortlist, credits used and audit trail on the run page
 - Full guide: [docs/CRUSTDATA.md](docs/CRUSTDATA.md)
 
 ### 🧯 Exceptions & humans in the loop
