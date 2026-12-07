@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, CircleCheck, CircleAlert, Info } from "lucide-react";
 import { Button, cn } from "@/components/ui";
 
@@ -41,9 +42,11 @@ export function Modal({ open, onClose, title, description, children, footer, siz
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prevOverflow; opener?.focus?.(); };
   }, [open, onClose]);
-  if (!present) return null;
+  if (!present || typeof document === "undefined") return null;
   const width = { sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl" }[size];
-  return (
+  // Rendered on <body>, not in place: a transformed, filtered or animated ancestor becomes the containing block for
+  // `position: fixed`, which left the dialog centred in the page's full height, far below the visible screen.
+  return createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center p-4" data-state={open ? "open" : "closed"}>
       <div className="ff-overlay absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
@@ -58,7 +61,8 @@ export function Modal({ open, onClose, title, description, children, footer, siz
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 rounded-b-xl">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
