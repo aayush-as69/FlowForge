@@ -33,7 +33,9 @@ body { background: #f8fafc; color: #0f172a; font-feature-settings: "cv11", "ss01
 .ff-running::after, .ff-waiting::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: ff-ring 1.4s var(--ease-out) infinite; }
 .ff-running::after { background: rgb(60 99 232); }
 .ff-waiting::after { background: rgb(232 115 12); animation-duration: 1.8s; }
-.ff-enter { animation: ff-fade-up .28s var(--ease-out) both; }
+/* `backwards`, not `both`: a forwards fill would keep a transform effect on the page forever, and that makes it the
+   containing block for every `position: fixed` descendant. The resting state is already opacity 1 / no transform. */
+.ff-enter { animation: ff-fade-up .28s var(--ease-out) backwards; }
 /* Flowing connector: a dashed pattern slides inside a clipped track (transform only). */
 .ff-flowing { position: relative; overflow: hidden; }
 .ff-flowing::before { content: ""; position: absolute; left: 0; right: 0; top: -16px; bottom: 0; background-image: repeating-linear-gradient(to bottom, #3c63e8 0 8px, transparent 8px 16px); animation: ff-flow .6s linear infinite; }
