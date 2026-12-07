@@ -44,7 +44,7 @@ export function VerticalTimeline({ items }) {
             it.state === "pending" ? "bg-slate-200" : DOT[it.tone] || DOT.slate, it.state === "current" && "animate-pulse")}>
             {it.state === "done" && <Check className="size-2.5 text-white" strokeWidth={3} />}
           </span>
-          <div className={cn("text-sm font-medium", it.state === "pending" ? "text-slate-400" : "text-slate-900")}>{it.label}</div>
+          <div className={cn("text-sm font-medium", it.state === "pending" ? "text-slate-500" : "text-slate-900")}>{it.label}</div>
           <div className="text-xs text-slate-500">
             {[it.actor, it.at ? fmtDateTime(it.at) : null].filter(Boolean).join(" · ")}
           </div>
@@ -67,7 +67,7 @@ export function Stepper({ stages, outcomeTone }) {
         const tone = s.key === "outcome" && s.state === "current" ? (outcomeTone === "amber" ? "text-amber-500" : "text-accent-600") : STAGE_TONE[s.state];
         return (
           <li key={s.key} className="flex items-center gap-1.5">
-            <span className={cn("inline-flex items-center gap-1 text-xs", s.state === "pending" || s.state === "skipped" ? "text-slate-400" : "text-slate-700")}>
+            <span className={cn("inline-flex items-center gap-1 text-xs", s.state === "pending" || s.state === "skipped" ? "text-slate-500" : "text-slate-700")}>
               <Icon className={cn("size-4", tone)} aria-hidden />{s.label}
             </span>
             {i < stages.length - 1 && <span aria-hidden className="h-px w-3 bg-slate-300" />}

@@ -18,7 +18,7 @@ function ProgressCell({ w }) {
         <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${w.ref} progress`}><div className={cn("h-full rounded-full transition-all", tone)} style={{ width: `${pct}%` }} /></div>
         <span className="tnum text-xs text-slate-500">{w.progress.done}/{w.progress.total}</span>
       </div>
-      {w.status !== "completed" && w.current_step && <div className="mt-0.5 text-[11px] text-slate-400">{titleCase(w.current_step)}</div>}
+      {w.status !== "completed" && w.current_step && <div className="mt-0.5 text-xs text-slate-500">{titleCase(w.current_step)}</div>}
     </div>
   );
 }
@@ -50,15 +50,15 @@ function List() {
   const columns = [
     { key: "title", header: "Workflow", sort: (w) => w.title.toLowerCase(), render: (w) => (
       <Link href={`/workflows/${w.id}`} className="group block min-w-52" onClick={(e) => e.stopPropagation()}>
-        <span className="font-mono text-[11px] text-slate-400">{w.ref}</span>{w.is_demo && <Badge tone="blue" className="ml-1.5">demo</Badge>}
+        <span className="font-mono text-xs text-slate-500">{w.ref}</span>{w.is_demo && <Badge tone="blue" className="ml-1.5">demo</Badge>}
         <div className="font-medium text-slate-900 group-hover:text-accent-700">{w.title}</div>
-        <div className="text-[11px] text-slate-400">{titleCase(w.function_key)}</div>
+        <div className="text-xs text-slate-500">{titleCase(w.function_key)}</div>
       </Link>) },
     { key: "status", header: "Status", sort: (w) => w.status, render: (w) => <div className="flex flex-wrap items-center gap-1"><StatusBadge status={w.status} />{w.pending_approvals > 0 && <Badge tone="amber">{w.pending_approvals} pending</Badge>}</div> },
     { key: "progress", header: "Progress", sort: (w) => progressPct(w.progress), render: (w) => <ProgressCell w={w} /> },
     { key: "amount", header: "Amount", align: "right", sort: (w) => w.amount ?? -1, render: (w) => inr(w.amount) },
     { key: "requester", header: "Requester", sort: (w) => w.requester || "", render: (w) => <span className="text-slate-600">{w.requester || "—"}</span> },
-    { key: "created_at", header: "Started", sort: (w) => w.created_at, render: (w) => <div className="whitespace-nowrap text-xs text-slate-500">{relTime(w.created_at)}<div className="text-[11px] text-slate-400">{w.completed_at ? `took ${elapsed(w.started_at || w.created_at, w.completed_at)}` : w.status === "failed" ? "stopped" : "in flight"}</div></div> },
+    { key: "created_at", header: "Started", sort: (w) => w.created_at, render: (w) => <div className="whitespace-nowrap text-xs text-slate-500">{relTime(w.created_at)}<div className="text-xs text-slate-500">{w.completed_at ? `took ${elapsed(w.started_at || w.created_at, w.completed_at)}` : w.status === "failed" ? "stopped" : "in flight"}</div></div> },
   ];
 
   return (

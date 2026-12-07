@@ -14,10 +14,10 @@ function Results({ r }) {
       <CardHeader title="Result" subtitle={`Replayed ${r.replayed} past workflows${r.skipped ? ` (${r.skipped} skipped: they never reached a decision)` : ""}. Nothing was saved.`} />
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="border-y border-slate-200 bg-slate-50/70 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2">Outcome</th><th className="px-4 py-2">Current</th><th className="px-4 py-2">Proposed</th><th className="px-4 py-2">Change</th></tr></thead>
+          <thead className="border-y border-slate-200 bg-slate-50/70 text-left text-xs font-semibold uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2">Outcome</th><th className="px-4 py-2">Current</th><th className="px-4 py-2">Proposed</th><th className="px-4 py-2">Change</th></tr></thead>
           <tbody className="divide-y divide-slate-100">
             {Object.keys(OUTCOME_LABELS).map((k) => (
-              <tr key={k}><td className="px-4 py-2">{OUTCOME_LABELS[k]}</td><td className="tnum px-4 py-2">{r.current[k]}</td><td className="tnum px-4 py-2">{r.proposed[k]}</td><td className={`tnum px-4 py-2 font-medium ${r.current[k] === r.proposed[k] ? "text-slate-400" : "text-slate-900"}`}>{delta(r.current[k], r.proposed[k])}</td></tr>
+              <tr key={k}><td className="px-4 py-2">{OUTCOME_LABELS[k]}</td><td className="tnum px-4 py-2">{r.current[k]}</td><td className="tnum px-4 py-2">{r.proposed[k]}</td><td className={`tnum px-4 py-2 font-medium ${r.current[k] === r.proposed[k] ? "text-slate-500" : "text-slate-900"}`}>{delta(r.current[k], r.proposed[k])}</td></tr>
             ))}
             <tr className="bg-slate-50 font-medium"><td className="px-4 py-2">Needs a person</td><td className="tnum px-4 py-2">{r.current.needs_human}</td><td className="tnum px-4 py-2">{r.proposed.needs_human}</td><td className="tnum px-4 py-2">{delta(r.current.needs_human, r.proposed.needs_human)}</td></tr>
           </tbody>

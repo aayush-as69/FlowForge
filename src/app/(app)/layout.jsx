@@ -100,7 +100,7 @@ function Shell({ children }) {
           <div key={g.key}>
             {!mini ? (
               <button type="button" onClick={() => toggleGroup(g.key)} aria-expanded={!hidden}
-                className="flex w-full items-center justify-between px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[.12em] text-slate-500 hover:text-slate-300">
+                className="flex w-full items-center justify-between px-2.5 pb-1 text-xs font-semibold uppercase tracking-[.12em] text-slate-500 hover:text-slate-300">
                 {g.label}<ChevronDown className={cn("size-3 transition-transform", hidden && "-rotate-90")} aria-hidden />
               </button>
             ) : <div className="mx-3 mb-1 border-t border-white/10" />}
@@ -118,7 +118,7 @@ function Shell({ children }) {
                       {!mini && <span className="flex-1">{n.label}</span>}
                       {count > 0 && (mini
                         ? <span aria-hidden className={cn("absolute right-2 top-1.5 size-2 rounded-full", n.badge === "pending_review" ? "bg-forge-500" : "bg-red-500")} />
-                        : <span className={cn("tnum rounded-full px-1.5 text-[11px] font-semibold", n.badge === "pending_review" ? "bg-forge-500 text-white" : "bg-red-500/90 text-white")}>{count}</span>)}
+                        : <span className={cn("tnum rounded-full px-1.5 text-xs font-semibold", n.badge === "pending_review" ? "bg-forge-500 text-white" : "bg-red-500/90 text-white")}>{count}</span>)}
                     </Link>
                   );
                   return <li key={n.href}>{mini ? <Tooltip text={count ? `${n.label} (${count})` : n.label}>{link}</Tooltip> : link}</li>;
@@ -158,7 +158,7 @@ function Shell({ children }) {
             </nav>
           </div>
           <div className="flex items-center gap-2">
-          {isDemo && <span className="hidden rounded-full border border-accent-100 bg-accent-50 px-2 py-1 text-[10px] font-medium capitalize text-accent-700 sm:inline">Demo · {user.role}</span>}
+          {isDemo && <span className="hidden rounded-full border border-accent-100 bg-accent-50 px-2 py-1 text-xs font-medium capitalize text-accent-700 sm:inline">Demo · {user.role}</span>}
           {isDemo && demoEnabled && switchRoles.length > 0 && (
             <Menu label="Switch role" trigger={<span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">{switching ? "Switching…" : "Switch role"}<ChevronDown className="size-3.5" aria-hidden /></span>}
               items={switchRoles.map((r) => ({ label: r.label || r.role, onClick: () => switchRole(r.role), disabled: switching }))} />
@@ -166,7 +166,7 @@ function Shell({ children }) {
           <Menu label="Account menu" trigger={
             <span className="flex items-center gap-2.5 rounded-lg px-1.5 py-1 hover:bg-slate-100">
               <Avatar name={user.name} />
-              <span className="hidden text-left leading-tight sm:block"><span className="block text-xs font-medium text-slate-900">{user.name}</span><span className="block text-[11px] capitalize text-slate-500">{user.role}</span></span>
+              <span className="hidden text-left leading-tight sm:block"><span className="block text-xs font-medium text-slate-900">{user.name}</span><span className="block text-xs capitalize text-slate-500">{user.role}</span></span>
               <ChevronDown className="size-3.5 text-slate-400" aria-hidden />
             </span>}
             items={[{ label: "Sign out", icon: LogOut, onClick: logout }]} />

@@ -9,7 +9,7 @@ const REUSED = ["Workflow engine", "Decision engine", "Exception engine", "Appro
 const ICONS = { procurement: ShoppingCart, expense_approval: Receipt, it_access: KeyRound, invoice_processing: FileText };
 
 function Stat({ label, value, href }) {
-  const inner = <div><div className="tnum text-xl font-semibold text-slate-900">{value}</div><div className="text-[11px] text-slate-500">{label}</div></div>;
+  const inner = <div><div className="tnum text-xl font-semibold text-slate-900">{value}</div><div className="text-xs text-slate-500">{label}</div></div>;
   return href ? <Link href={href} className="relative z-10 -m-1 rounded-md p-1 hover:bg-slate-50">{inner}</Link> : inner;
 }
 
@@ -24,7 +24,7 @@ function FunctionTile({ f }) {
       </div>
       <h2 className="mt-3 text-base font-semibold tracking-tight text-slate-900">{active ? <Link href={`/functions/${f.key}`} className="after:absolute after:inset-0 after:content-['']">{f.name}</Link> : f.name}</h2>
       <p className="mt-1 text-sm text-slate-600">{f.description}</p>
-      <div className="mt-3 rounded-md bg-slate-50 px-2.5 py-1.5 font-mono text-[11px] text-slate-500 ring-1 ring-inset ring-slate-100">{f.outcome}</div>
+      <div className="mt-3 rounded-md bg-slate-50 px-2.5 py-1.5 font-mono text-xs text-slate-500 ring-1 ring-inset ring-slate-100">{f.outcome}</div>
       {active && f.stats && (
         <div className="mt-4 flex gap-6">
           <Stat label="active" value={f.stats.active} href={`/workflows?status=active&function=${f.key}`} />
@@ -35,7 +35,7 @@ function FunctionTile({ f }) {
       <div className="mt-auto pt-4">
         {active
           ? <span className="inline-flex items-center gap-1 text-sm font-medium text-accent-700">Open {f.name} <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden /></span>
-          : <span className="text-xs text-slate-400">Planned on the same engine — no platform rebuild required.</span>}
+          : <span className="text-xs text-slate-500">Planned on the same engine — no platform rebuild required.</span>}
       </div>
     </Card>
   );

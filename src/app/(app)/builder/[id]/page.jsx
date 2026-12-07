@@ -189,7 +189,7 @@ function Editor({ def, reload }) {
               : <p className="text-sm text-slate-600">{draft.description || "No description."}</p>}
             <dl className="grid grid-cols-3 gap-2 text-center">
               {[["Steps", steps.length], ["Tests", draft.tests.length], ["Issues", issues]].map(([k, v]) => (
-                <div key={k} className="rounded-lg bg-slate-50 py-2 ring-1 ring-inset ring-slate-200"><dd className={cn("tnum text-lg font-semibold", k === "Issues" && v ? "text-red-700" : "text-slate-900")}>{v}</dd><dt className="text-[11px] text-slate-500">{k}</dt></div>
+                <div key={k} className="rounded-lg bg-slate-50 py-2 ring-1 ring-inset ring-slate-200"><dd className={cn("tnum text-lg font-semibold", k === "Issues" && v ? "text-red-700" : "text-slate-900")}>{v}</dd><dt className="text-xs text-slate-500">{k}</dt></div>
               ))}
             </dl>
             {validation.global.length > 0 && <ul className="list-disc space-y-1 rounded-lg bg-amber-50 p-2.5 pl-6 text-xs text-amber-900 ring-1 ring-inset ring-amber-200">{validation.global.map((m, i) => <li key={i}>{m}</li>)}</ul>}

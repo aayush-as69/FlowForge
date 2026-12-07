@@ -45,11 +45,11 @@ function Tile({ i, canManage, busy, onCheck, onToggle, onDetails }) {
       <p className="mt-2 text-sm text-slate-600">{i.description}</p>
       <div className="mt-2 flex flex-wrap gap-1">{i.capabilities.map((c) => <Badge key={c}>{c}</Badge>)}</div>
       <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-center">
-        <div><dd className="tnum text-sm font-semibold text-slate-900">{i.latency_ms ? `${i.latency_ms} ms` : "—"}</dd><dt className="text-[11px] text-slate-500">latency</dt></div>
-        <div><dd className="tnum text-sm font-semibold text-slate-900">{i.calls_total}</dd><dt className="text-[11px] text-slate-500">calls</dt></div>
-        <div><dd className={cn("tnum text-sm font-semibold", i.failures_total ? "text-red-600" : "text-slate-900")}>{i.failures_total}{i.failures_total > 0 && <span className="ml-0.5 text-[11px] font-normal text-slate-400">({fr}%)</span>}</dd><dt className="text-[11px] text-slate-500">failures</dt></div>
+        <div><dd className="tnum text-sm font-semibold text-slate-900">{i.latency_ms ? `${i.latency_ms} ms` : "—"}</dd><dt className="text-xs text-slate-500">latency</dt></div>
+        <div><dd className="tnum text-sm font-semibold text-slate-900">{i.calls_total}</dd><dt className="text-xs text-slate-500">calls</dt></div>
+        <div><dd className={cn("tnum text-sm font-semibold", i.failures_total ? "text-red-600" : "text-slate-900")}>{i.failures_total}{i.failures_total > 0 && <span className="ml-0.5 text-xs font-normal text-slate-500">({fr}%)</span>}</dd><dt className="text-xs text-slate-500">failures</dt></div>
       </dl>
-      <div className="mt-3 text-[11px] text-slate-400">{i.mode === "live" ? "Live" : "Simulated"} adapter · checked {relTime(i.last_checked_at)}</div>
+      <div className="mt-3 text-xs text-slate-500">{i.mode === "live" ? "Live" : "Simulated"} adapter · checked {relTime(i.last_checked_at)}</div>
       <div className="mt-auto flex flex-wrap gap-2 pt-3">
         <Button size="sm" onClick={() => onDetails(i)}><Info className="size-3" aria-hidden />Details</Button>
         {canManage && <>
@@ -77,9 +77,9 @@ function Details({ i, canManage, busy, onCheck, onToggle }) {
         <Kv label="Latency">{i.latency_ms ? `${i.latency_ms} ms` : "—"}</Kv>
         <Kv label="Calls / failures">{i.calls_total} / {i.failures_total} ({failureRate(i)}%)</Kv>
       </dl>
-      <div><h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Capabilities</h3><div className="flex flex-wrap gap-1">{i.capabilities.map((c) => <Badge key={c} tone="blue">{c}</Badge>)}</div></div>
+      <div><h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Capabilities</h3><div className="flex flex-wrap gap-1">{i.capabilities.map((c) => <Badge key={c} tone="blue">{c}</Badge>)}</div></div>
       <div>
-        <h3 className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500"><Settings2 className="size-3.5" aria-hidden />Setup</h3>
+        <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500"><Settings2 className="size-3.5" aria-hidden />Setup</h3>
         {help ? (
           <>
             <p className="mb-2 text-sm text-slate-600">{i.mode === "live" ? "This integration is live. These server environment variables control it:" : "This integration is simulated until the server is configured. Set these environment variables on the API service and restart it; no change is needed here."}</p>

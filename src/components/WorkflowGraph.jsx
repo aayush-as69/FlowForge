@@ -49,14 +49,14 @@ export default function WorkflowGraph({ steps, exceptions = [], approvals = [], 
                 className={cn("min-w-0 flex-1 rounded-md border px-3 py-2 text-left transition-colors hover:border-slate-400",
                   selectedId === s.id ? "border-accent-500 bg-accent-50/60 ring-2 ring-accent-100" : RING[s.status] || "border-slate-200 bg-white")}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className={cn("text-sm font-semibold", s.status === "pending" ? "text-slate-400" : "text-slate-900")}>{s.name}</span>
-                  <span className="tnum shrink-0 text-[11px] text-slate-400">{s.completed_at ? duration(s.duration_ms) : s.started_at ? fmtTime(s.started_at) : ""}</span>
+                  <span className={cn("text-sm font-semibold", s.status === "pending" ? "text-slate-500" : "text-slate-900")}>{s.name}</span>
+                  <span className="tnum shrink-0 text-xs text-slate-500">{s.completed_at ? duration(s.duration_ms) : s.started_at ? fmtTime(s.started_at) : ""}</span>
                 </div>
                 {(s.decision || s.error) && s.status !== "pending" && <div className="mt-0.5 truncate text-xs text-slate-500">{s.status === "waiting_human" || s.status === "failed" ? s.error || s.decision : s.decision}</div>}
                 {excs.length > 0 && (
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {excs.map((e) => (
-                      <span key={e.id} className={cn("rounded px-1.5 py-0.5 text-[10px] font-semibold", ["auto_resolved", "resolved_by_human"].includes(e.status) ? "bg-violet-100 text-violet-700" : e.status === "failed" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800")}>
+                      <span key={e.id} className={cn("rounded px-1.5 py-0.5 text-xs font-semibold", ["auto_resolved", "resolved_by_human"].includes(e.status) ? "bg-violet-100 text-violet-700" : e.status === "failed" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800")}>
                         ⚠ {e.code.replace(/_/g, " ").toLowerCase()} · {e.status.replace(/_/g, " ")}
                       </span>
                     ))}
@@ -66,7 +66,7 @@ export default function WorkflowGraph({ steps, exceptions = [], approvals = [], 
               {isApproval && (
                 <div className="hidden items-center gap-1.5 sm:flex">
                   <span className={cn("h-0.5 w-5", humanState ? "bg-forge-500" : "bg-slate-200 [background-image:repeating-linear-gradient(90deg,#cbd5e1_0_4px,transparent_4px_8px)] bg-transparent")} />
-                  <button onClick={() => onSelect(s.id)} className={cn("w-36 rounded-md border px-2.5 py-1.5 text-left text-[11px] leading-tight", humanActive ? "border-forge-500 bg-orange-50 ff-waiting" : humanState ? "border-emerald-300 bg-emerald-50" : "border-dashed border-slate-300 bg-slate-50 text-slate-400")}>
+                  <button onClick={() => onSelect(s.id)} className={cn("w-36 rounded-md border px-2.5 py-1.5 text-left text-xs leading-tight", humanActive ? "border-forge-500 bg-orange-50 ff-waiting" : humanState ? "border-emerald-300 bg-emerald-50" : "border-dashed border-slate-300 bg-slate-50 text-slate-500")}>
                     <div className="font-semibold">Human review</div>
                     <div className="truncate">{humanActive ? `Awaiting ${humanState.assigned_role}` : humanState ? `${humanState.status} · ${humanState.decided_by}` : "Only if rules require"}</div>
                   </button>

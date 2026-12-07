@@ -81,7 +81,7 @@ export default function Audit() {
     { key: "ts", header: "Time", sort: (e) => e.ts, render: (e) => <span className="tnum whitespace-nowrap font-mono text-xs text-slate-500">{fmtDateTime(e.ts)}</span> },
     { key: "action", header: "Event", sort: (e) => e.action, render: (e) => <div className="min-w-[200px] max-w-[360px]"><div className="text-sm font-medium text-slate-900">{humanAction(e.action)}</div>{e.reason && <div className="line-clamp-2 text-xs text-slate-500">{e.reason}</div>}</div> },
     { key: "cat", header: "Category", sort: (e) => categoryOf(e.action), render: (e) => <Badge>{categoryLabel(categoryOf(e.action))}</Badge> },
-    { key: "actor", header: "Actor", sort: (e) => e.actor || "", render: (e) => <div className="whitespace-nowrap text-sm text-slate-700">{e.actor}<span className="ml-1.5 text-xs text-slate-400">{titleCase(e.actor_type)}</span></div> },
+    { key: "actor", header: "Actor", sort: (e) => e.actor || "", render: (e) => <div className="whitespace-nowrap text-sm text-slate-700">{e.actor}<span className="ml-1.5 text-xs text-slate-500">{titleCase(e.actor_type)}</span></div> },
     { key: "wf", header: "Workflow", sort: (e) => e.workflow_ref || "", render: (e) => e.workflow_ref ? <span className="font-mono text-xs text-slate-600">{e.workflow_ref}</span> : <span className="text-slate-300">—</span> },
     { key: "result", header: "Result", sort: (e) => e.result || "", render: (e) => e.result && e.result !== "recorded" ? <Badge tone={{ ok: "green", pass: "green", approved: "green", exception: "amber", failed: "red", error: "red", blocked: "red", denied: "red" }[e.result] || "slate"}>{e.result}</Badge> : <span className="text-slate-300">—</span> },
     { key: "status", header: "Status", sort: (e) => e.status || "", render: (e) => <span className="text-xs text-slate-600">{e.status || "—"}</span> },
@@ -123,7 +123,7 @@ export default function Audit() {
               ) : (
                 groupByDay(pageRows).map((g) => (
                   <section key={g.day} aria-label={g.day}>
-                    <h3 className="sticky top-0 z-[1] border-b border-slate-100 bg-slate-50 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{g.day === "unknown" ? "Unknown date" : fmtDate(g.events[0].ts)}{g.day === dayKey(new Date()) && " · Today"}</h3>
+                    <h3 className="sticky top-0 z-[1] border-b border-slate-100 bg-slate-50 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{g.day === "unknown" ? "Unknown date" : fmtDate(g.events[0].ts)}{g.day === dayKey(new Date()) && " · Today"}</h3>
                     <AuditTimeline events={g.events} showWorkflow />
                   </section>
                 ))

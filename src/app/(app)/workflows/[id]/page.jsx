@@ -33,11 +33,11 @@ function Inspector({ step, wf, reload }) {
           <Kv label="Reason"><span className="text-[13px]">{step.reason}</span></Kv>
         </dl>
         {step.error && <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"><b>Error / exception:</b> {step.error}</div>}
-        {step.input && <div><div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Input</div><Json value={step.input} className="max-h-32" /></div>}
-        <div><div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Output</div><StepOutput step={step} /></div>
+        {step.input && <div><div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Input</div><Json value={step.input} className="max-h-32" /></div>}
+        <div><div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Output</div><StepOutput step={step} /></div>
         {excs.length > 0 && (
           <div>
-            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Exceptions on this step</div>
+            <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Exceptions on this step</div>
             <div className="space-y-2">{excs.map((e) => <ExceptionBlock key={e.id} e={e} />)}</div>
           </div>
         )}
@@ -82,7 +82,7 @@ function Overview({ wf }) {
       <div><h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Plan · what FlowForge intended to do</h3>
         <ol className="space-y-1.5">{wf.plan.map((p, i) => {
           const s = wf.steps.find((x) => x.key === p.step);
-          return <li key={p.step} className="flex gap-2 text-sm"><span className="tnum w-5 text-right text-xs text-slate-400">{i + 1}</span><span className={cn("flex-1", s?.status === "pending" ? "text-slate-500" : "text-slate-800")}>{p.intent}</span>{s && <span className="shrink-0 self-start"><StatusBadge status={s.status} /></span>}</li>;
+          return <li key={p.step} className="flex gap-2 text-sm"><span className="tnum w-5 text-right text-xs text-slate-500">{i + 1}</span><span className={cn("flex-1", s?.status === "pending" ? "text-slate-500" : "text-slate-800")}>{p.intent}</span>{s && <span className="shrink-0 self-start"><StatusBadge status={s.status} /></span>}</li>;
         })}</ol></div>
     </div>
   );
@@ -94,9 +94,9 @@ function Decisions({ wf }) {
     <ul className="divide-y divide-slate-100">
       {wf.decisions.map((d) => (
         <li key={d.id} className="py-3">
-          <div className="flex flex-wrap items-center gap-1.5"><span className="text-sm font-semibold">{titleCase(d.kind)}</span><Badge tone={d.actor_type === "user" ? "orange" : d.actor_type === "ai" ? "blue" : "slate"}>{d.actor}</Badge>{d.level && <Badge tone={{ 1: "green", 2: "amber", 3: "orange" }[d.level]}>Level {d.level}</Badge>}<Badge tone="slate">{d.outcome}</Badge><span className="text-[11px] text-slate-500">{fmtTime(d.created_at)}</span></div>
+          <div className="flex flex-wrap items-center gap-1.5"><span className="text-sm font-semibold">{titleCase(d.kind)}</span><Badge tone={d.actor_type === "user" ? "orange" : d.actor_type === "ai" ? "blue" : "slate"}>{d.actor}</Badge>{d.level && <Badge tone={{ 1: "green", 2: "amber", 3: "orange" }[d.level]}>Level {d.level}</Badge>}<Badge tone="slate">{d.outcome}</Badge><span className="text-xs text-slate-500">{fmtTime(d.created_at)}</span></div>
           <p className="mt-1 text-sm text-slate-700">{d.reason}</p>
-          {d.kind === "autonomy" && <details className="mt-1"><summary className="cursor-pointer text-xs text-slate-500">Rule trace</summary><ul className="mt-1 space-y-0.5">{d.rule_trace.map((t, i) => <li key={i} className="text-xs text-slate-600"><span className={t.matched ? "text-amber-600" : "text-emerald-600"}>{t.matched ? "▲" : "✓"}</span> <span className="font-mono text-[11px]">{t.rule}</span> — {t.detail}</li>)}</ul></details>}
+          {d.kind === "autonomy" && <details className="mt-1"><summary className="cursor-pointer text-xs text-slate-500">Rule trace</summary><ul className="mt-1 space-y-0.5">{d.rule_trace.map((t, i) => <li key={i} className="text-xs text-slate-600"><span className={t.matched ? "text-amber-600" : "text-emerald-600"}>{t.matched ? "▲" : "✓"}</span> <span className="font-mono text-xs">{t.rule}</span> — {t.detail}</li>)}</ul></details>}
         </li>
       ))}
     </ul>
@@ -166,7 +166,7 @@ export default function WorkflowPage() {
           [wf.status === "failed" ? CircleAlert : CircleCheck, "Amount", wf.amount != null ? inr(wf.amount) : "—", wf.purchase_order ? wf.purchase_order.po_number : "not ordered yet"],
         ].map(([Icon, label, value, hint]) => (
           <div key={label} className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.04)]">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-500"><Icon className="size-3.5" aria-hidden />{label}</div>
+            <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500"><Icon className="size-3.5" aria-hidden />{label}</div>
             <div className="tnum mt-0.5 text-lg font-semibold text-slate-900">{value}</div>
             <div className="truncate text-xs text-slate-500">{hint}</div>
           </div>
@@ -203,7 +203,7 @@ export default function WorkflowPage() {
               {tab === "overview" && <Overview wf={wf} />}
               {tab === "why" && <Explanation workflowId={wf.id} />}
               {tab === "actions" && (actions.length ? (
-                <ul className="divide-y divide-slate-100">{actions.map((e) => <li key={e.id} className="flex flex-wrap items-center gap-2 py-2 text-sm"><span className="tnum w-20 font-mono text-xs text-slate-500">{fmtTime(e.ts)}</span><Badge tone="violet">{e.actor}</Badge><span className="font-medium">{humanAction(e.action.replace("tool.", ""))}</span><Badge tone={e.result === "ok" ? "green" : "red"}>{e.result}</Badge>{e.duration_ms !== null && <span className="tnum text-[11px] text-slate-400">{e.duration_ms} ms</span>}{e.reason && <span className="w-full pl-[88px] text-xs text-red-600">{e.reason}</span>}</li>)}</ul>
+                <ul className="divide-y divide-slate-100">{actions.map((e) => <li key={e.id} className="flex flex-wrap items-center gap-2 py-2 text-sm"><span className="tnum w-20 font-mono text-xs text-slate-500">{fmtTime(e.ts)}</span><Badge tone="violet">{e.actor}</Badge><span className="font-medium">{humanAction(e.action.replace("tool.", ""))}</span><Badge tone={e.result === "ok" ? "green" : "red"}>{e.result}</Badge>{e.duration_ms !== null && <span className="tnum text-xs text-slate-500">{e.duration_ms} ms</span>}{e.reason && <span className="w-full pl-[88px] text-xs text-red-600">{e.reason}</span>}</li>)}</ul>
               ) : <EmptyState title="No actions executed yet" hint="Tool calls to ERP, vendor database, email and other systems appear here." />)}
               {tab === "decisions" && <Decisions wf={wf} />}
               {tab === "exceptions" && (exceptions.length ? <div className="space-y-2">{exceptions.map((e) => <ExceptionBlock key={e.id} e={e} />)}</div> : <EmptyState title="No exceptions" hint="This workflow has run without anything going wrong." />)}

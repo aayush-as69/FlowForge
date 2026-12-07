@@ -36,16 +36,16 @@ function Node({ n, index, selected, focusable, problems, run, editable, drag, on
       className={cn("group absolute rounded-xl border bg-white outline-none transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-accent-500", tone,
         editable && n.step.type !== "extract" ? "cursor-grab" : "cursor-pointer", dragging && "z-30 cursor-grabbing opacity-95 shadow-2xl")}
       style={{ left: n.x, top: n.y, width: n.w, height: n.h, transform: dragging ? `translateY(${drag.dy}px)` : undefined, transition: dragging ? "none" : undefined }}>
-      <span aria-hidden className="absolute -left-2.5 -top-2.5 grid size-5 place-items-center rounded-full bg-slate-800 text-[10px] font-semibold text-white ring-2 ring-white">{index + 1}</span>
+      <span aria-hidden className="absolute -left-2.5 -top-2.5 grid size-5 place-items-center rounded-full bg-slate-800 text-xs font-semibold text-white ring-2 ring-white">{index + 1}</span>
       <div className="flex h-full items-center gap-3 px-3.5">
         <span className={cn("grid size-10 shrink-0 place-items-center rounded-lg", meta.chip)}><Icon className="size-5" strokeWidth={1.75} aria-hidden /></span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13px] font-semibold leading-tight text-slate-900">{n.step.name || "Untitled step"}</div>
-          <div className="mt-0.5 truncate text-[11px] text-slate-500"><span className={cn("font-medium", meta.text)}>{meta.label}</span> · {describeStep(n.step)}</div>
+          <div className="mt-0.5 truncate text-xs text-slate-500"><span className={cn("font-medium", meta.text)}>{meta.label}</span> · {describeStep(n.step)}</div>
           {(rm || bad) && (
             <div className="mt-1 flex items-center gap-1.5">
-              {rm && <span className={cn("rounded px-1.5 py-px text-[10px] font-semibold", rm.chip)}>{rm.label}</span>}
-              {bad && <span className="inline-flex items-center gap-0.5 rounded bg-red-50 px-1.5 py-px text-[10px] font-semibold text-red-700"><TriangleAlert className="size-3" aria-hidden />{problems.length === 1 ? "1 problem" : `${problems.length} problems`}</span>}
+              {rm && <span className={cn("rounded px-1.5 py-px text-xs font-semibold", rm.chip)}>{rm.label}</span>}
+              {bad && <span className="inline-flex items-center gap-0.5 rounded bg-red-50 px-1.5 py-px text-xs font-semibold text-red-700"><TriangleAlert className="size-3" aria-hidden />{problems.length === 1 ? "1 problem" : `${problems.length} problems`}</span>}
             </div>
           )}
         </div>
@@ -267,7 +267,7 @@ export default function Canvas({ steps, selectedId, onSelect, onReorder, onInser
           : <EdgeEnd key={n.id} n={n} kind={n.kind} outcome={outcome} />)}
 
         {layout.branches.map((b) => (
-          <div key={b.id} className={cn("absolute flex items-center justify-center gap-1.5 rounded-full border px-2 text-[11px] font-medium", b.tone === "red" ? "border-red-200 bg-red-50 text-red-700" : "border-amber-200 bg-amber-50 text-amber-800")}
+          <div key={b.id} className={cn("absolute flex items-center justify-center gap-1.5 rounded-full border px-2 text-xs font-medium", b.tone === "red" ? "border-red-200 bg-red-50 text-red-700" : "border-amber-200 bg-amber-50 text-amber-800")}
             style={{ left: b.x, top: b.y, width: b.w, height: b.h }}>
             <span aria-hidden className={cn("size-1.5 rounded-full", b.tone === "red" ? "bg-red-500" : "bg-amber-500")} />If it fails: {b.label}
           </div>
@@ -298,7 +298,7 @@ export default function Canvas({ steps, selectedId, onSelect, onReorder, onInser
         <div onPointerDown={stop} className="absolute left-3 top-3 z-10">
           <button type="button" aria-expanded={palOpen} onClick={() => setPalOpen((o) => !o)} className="flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-medium text-slate-800 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50 sm:hidden"><Plus className="size-4" />Add step</button>
           <div className={cn("w-44 rounded-xl bg-white p-2 shadow-sm ring-1 ring-slate-200 max-sm:mt-2", palOpen ? "block" : "hidden", "sm:block")}>
-            <div className="px-1.5 pb-1.5 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Add a step</div>
+            <div className="px-1.5 pb-1.5 pt-0.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Add a step</div>
             {PALETTE.map((t) => {
               const m = TYPE_META[t]; const Icon = m.icon;
               return (
@@ -320,7 +320,7 @@ export default function Canvas({ steps, selectedId, onSelect, onReorder, onInser
         <button type="button" aria-label="Fit to view" title="Fit to view" onClick={fit} className="grid size-8 place-items-center rounded-md text-slate-600 hover:bg-slate-100"><Maximize2 className="size-4" /></button>
       </div>
 
-      <p aria-hidden className="pointer-events-none absolute right-3 top-3 hidden text-[11px] text-slate-400 lg:block">Drag to pan · Ctrl/⌘ + scroll to zoom</p>
+      <p aria-hidden className="pointer-events-none absolute right-3 top-3 hidden text-xs text-slate-500 lg:block">Drag to pan · Ctrl/⌘ + scroll to zoom</p>
 
       <svg aria-label="Minimap" role="img" onPointerDown={(e) => { stop(e); e.currentTarget.setPointerCapture?.(e.pointerId); mapPan(e); }} onPointerMove={(e) => { if (e.buttons) { stop(e); mapPan(e); } }}
         width={MAP.w} height={MAP.h} className="absolute bottom-3 right-3 z-10 hidden cursor-pointer rounded-lg bg-white/95 shadow-sm ring-1 ring-slate-200 sm:block">

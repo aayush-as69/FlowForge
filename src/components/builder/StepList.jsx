@@ -28,8 +28,8 @@ export default function StepList({ steps, selectedId, validation, states, editab
                     ? <input aria-label={`Name of step ${i + 1}`} className={`${inputCls} min-w-40 max-w-xs flex-1`} value={s.name} onChange={(e) => onPatch(i, { name: e.target.value }, `${s.id}:name`)} />
                     : <span className="font-medium text-slate-900">{s.name}</span>}
                   <span className="text-xs text-slate-500">{STEP_TYPES[s.type]?.label}</span>
-                  {rm && run.state !== "unreached" && <span className={cn("rounded px-1.5 py-px text-[10px] font-semibold", rm.chip)}>{rm.label}</span>}
-                  {probs.length > 0 && <span className="rounded bg-red-50 px-1.5 py-px text-[10px] font-semibold text-red-700">{probs.length === 1 ? "1 problem" : `${probs.length} problems`}</span>}
+                  {rm && run.state !== "unreached" && <span className={cn("rounded px-1.5 py-px text-xs font-semibold", rm.chip)}>{rm.label}</span>}
+                  {probs.length > 0 && <span className="rounded bg-red-50 px-1.5 py-px text-xs font-semibold text-red-700">{probs.length === 1 ? "1 problem" : `${probs.length} problems`}</span>}
                   <span className="ml-auto flex gap-1">
                     <Button size="sm" aria-label={`${editable ? "Configure" : "Inspect"} step ${i + 1}`} onClick={() => onSelect(s.id)}><Settings2 className="size-3.5" />{editable ? "Configure" : "Inspect"}</Button>
                     {editable && (

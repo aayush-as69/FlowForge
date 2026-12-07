@@ -94,7 +94,7 @@ export default function Exceptions() {
             <ExceptionBlock e={shown} />
             {Object.keys(shown.details || {}).length > 0 && (
               <details className="text-sm"><summary className="cursor-pointer text-xs font-medium text-slate-600">Technical details</summary>
-                <pre className="mt-2 max-h-56 overflow-auto rounded-md bg-slate-50 p-2.5 font-mono text-[11px] text-slate-700 ring-1 ring-inset ring-slate-200">{JSON.stringify(shown.details, null, 2)}</pre></details>
+                <pre className="mt-2 max-h-56 overflow-auto rounded-md bg-slate-50 p-2.5 font-mono text-xs text-slate-700 ring-1 ring-inset ring-slate-200">{JSON.stringify(shown.details, null, 2)}</pre></details>
             )}
           </div>
         )}

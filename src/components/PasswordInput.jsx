@@ -17,7 +17,7 @@ export default function PasswordInput({ id, label, hint, value, onChange, autoCo
           {shown ? "Hide" : "Show"}
         </button>
       </div>
-      {hint && <span id={`${id}-hint`} className="mt-1 block text-[11px] text-slate-500">{hint}</span>}
+      {hint && <span id={`${id}-hint`} className="mt-1 block text-xs text-slate-500">{hint}</span>}
     </div>
   );
 }
