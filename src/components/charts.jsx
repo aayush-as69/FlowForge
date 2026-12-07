@@ -54,12 +54,12 @@ export function AreaChart({ labels, series, height = 200, area = true, format = 
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="#cbd5e1" />}
       </svg>
       {hover !== null && (
-        <div className="pointer-events-none absolute top-1 rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow-lg" style={{ left: `${(x(hover) / W) * 100}%`, transform: `translateX(${hover > n / 2 ? "-105%" : "5%"})` }}>
+        <div className="pointer-events-none absolute top-1 rounded-md bg-slate-900 px-2 py-1 text-xs text-white shadow-lg" style={{ left: `${(x(hover) / W) * 100}%`, transform: `translateX(${hover > n / 2 ? "-105%" : "5%"})` }}>
           <div className="font-medium">{labels[hover]}</div>
           {series.map((s, k) => <div key={s.name} className="flex items-center gap-1.5"><span className="size-1.5 rounded-full" style={{ background: s.color || PALETTE[k] }} />{s.name}: <b className="tnum">{format(s.values[hover])}</b></div>)}
         </div>
       )}
-      {series.length > 1 && <div className="mt-1 flex flex-wrap gap-3 px-1 text-[11px] text-slate-500">{series.map((s, k) => <span key={s.name} className="flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: s.color || PALETTE[k] }} />{s.name}</span>)}</div>}
+      {series.length > 1 && <div className="mt-1 flex flex-wrap gap-3 px-1 text-xs text-slate-500">{series.map((s, k) => <span key={s.name} className="flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: s.color || PALETTE[k] }} />{s.name}</span>)}</div>}
     </div>
   );
 }
@@ -77,8 +77,8 @@ export function BarChart({ data, height = 180, color = "#2563eb", format = (n) =
           </div>
         ))}
       </div>
-      <div className="mt-1 flex gap-1 text-[10px] text-slate-400">{data.map((d, i) => <span key={i} className="flex-1 truncate text-center">{data.length > 12 && i % 3 ? "" : d.label}</span>)}</div>
-      {hover !== null && <div className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow-lg">{data[hover].label}: <b className="tnum">{format(data[hover].value)}</b></div>}
+      <div className="mt-1 flex gap-1 text-xs text-slate-500">{data.map((d, i) => <span key={i} className="flex-1 truncate text-center">{data.length > 12 && i % 3 ? "" : d.label}</span>)}</div>
+      {hover !== null && <div className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 rounded-md bg-slate-900 px-2 py-1 text-xs text-white shadow-lg">{data[hover].label}: <b className="tnum">{format(data[hover].value)}</b></div>}
     </div>
   );
 }

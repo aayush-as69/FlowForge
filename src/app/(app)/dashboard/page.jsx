@@ -23,7 +23,7 @@ function Row({ k, v }) {
 /** One column of labelled numbers; each term leads with an icon so rows can be told apart at a glance. */
 function ObsGroup({ title, rows }) {
   return (
-    <div><div className="text-[11px] font-semibold uppercase text-slate-500">{title}</div>
+    <div><div className="text-xs font-semibold uppercase text-slate-500">{title}</div>
       <dl className="mt-2 space-y-1.5 text-sm">{rows.map(([Icon, label, value, tone]) => (
         <div key={label} className="flex items-center justify-between gap-2"><dt className="flex items-center gap-2 text-slate-500"><Icon aria-hidden="true" className={cn("size-3.5 shrink-0", tone || "text-slate-400")} strokeWidth={1.75} />{label}</dt><dd className="tnum">{value}</dd></div>
       ))}</dl>
@@ -187,7 +187,7 @@ export default function Dashboard() {
                   <Card className={cn(pending > 0 && "border-amber-200 ring-1 ring-amber-100")}>
                     <CardHeader title={<span className="inline-flex items-center gap-2">Pending approvals{pending > 0 && <Badge tone="amber">{pending}</Badge>}</span>} subtitle="Where FlowForge is waiting for judgment" action={<Button size="sm" variant="ghost" href="/approvals">Open center<ArrowRight className="size-3.5" aria-hidden /></Button>} />
                     <Async state={approvals} skeletonRows={2} empty={Object.assign((x) => !x.items.length, { element: <EmptyState title="All clear" hint="No decisions waiting on a human." /> })}>
-                      {(a) => <ul className="divide-y divide-slate-100">{a.items.map((x) => <li key={x.id}><Link href="/approvals" className="block px-4 py-2.5 hover:bg-amber-50/50"><div className="flex items-center gap-1.5"><Badge tone={x.level === 3 ? "orange" : "amber"}>L{x.level}</Badge><Badge>{x.assigned_role}</Badge><span className="text-[11px] text-slate-400">{relTime(x.created_at)}</span></div><div className="mt-1 line-clamp-2 text-sm text-slate-800">{x.title}</div></Link></li>)}</ul>}
+                      {(a) => <ul className="divide-y divide-slate-100">{a.items.map((x) => <li key={x.id}><Link href="/approvals" className="block px-4 py-2.5 hover:bg-amber-50/50"><div className="flex items-center gap-1.5"><Badge tone={x.level === 3 ? "orange" : "amber"}>L{x.level}</Badge><Badge>{x.assigned_role}</Badge><span className="text-xs text-slate-500">{relTime(x.created_at)}</span></div><div className="mt-1 line-clamp-2 text-sm text-slate-800">{x.title}</div></Link></li>)}</ul>}
                     </Async>
                   </Card>
                 )}
@@ -207,7 +207,7 @@ export default function Dashboard() {
                             </div>
                             <div className="truncate text-xs text-slate-500">{e.actor}{e.reason ? ` — ${e.reason}` : ""}</div>
                           </div>
-                          <span className="tnum shrink-0 pt-0.5 text-xs text-slate-400">{fmtDateTime(e.ts)}</span>
+                          <span className="tnum shrink-0 pt-0.5 text-xs text-slate-500">{fmtDateTime(e.ts)}</span>
                         </li>
                       ))}
                     </ul>
@@ -221,8 +221,8 @@ export default function Dashboard() {
                   {d.active.length === 0 ? <EmptyState title="Nothing in flight" hint="Start a procurement request or run the demo to see FlowForge work." action={<Button variant="primary" size="sm" href="/functions/procurement">Start procurement</Button>} /> : (
                     <ul className="divide-y divide-slate-100">{d.active.map((w) => (
                       <li key={w.id}><Link href={`/workflows/${w.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 hover:bg-slate-50">
-                        <span className="font-mono text-xs text-slate-400">WF-{1000 + w.id}</span><span className="min-w-0 flex-1 truncate text-sm font-medium">{w.title}</span>
-                        <span className="hidden text-xs text-slate-500 sm:inline">{titleCase(w.current_step)}</span><StatusBadge status={w.status} /><span className="w-14 shrink-0 text-right text-xs text-slate-400">{relTime(w.created_at)}</span></Link></li>
+                        <span className="font-mono text-xs text-slate-500">WF-{1000 + w.id}</span><span className="min-w-0 flex-1 truncate text-sm font-medium">{w.title}</span>
+                        <span className="hidden text-xs text-slate-500 sm:inline">{titleCase(w.current_step)}</span><StatusBadge status={w.status} /><span className="w-14 shrink-0 text-right text-xs text-slate-500">{relTime(w.created_at)}</span></Link></li>
                     ))}</ul>
                   )}
                 </Card>

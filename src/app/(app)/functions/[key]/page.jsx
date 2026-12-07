@@ -41,7 +41,7 @@ export default function FunctionPage() {
                 <CardHeader title="How it runs" subtitle={f.outcome} />
                 <ol className="space-y-2 p-4 text-sm">
                   {f.definition.steps.map((s, i) => (
-                    <li key={i} className="flex items-center gap-2.5"><span className="tnum grid size-6 place-items-center rounded-full bg-slate-100 text-[11px] font-medium text-slate-600">{i + 1}</span><span className="min-w-0 flex-1">{s.name}</span><Badge>{s.type}</Badge></li>
+                    <li key={i} className="flex items-center gap-2.5"><span className="tnum grid size-6 place-items-center rounded-full bg-slate-100 text-xs font-medium text-slate-600">{i + 1}</span><span className="min-w-0 flex-1">{s.name}</span><Badge>{s.type}</Badge></li>
                   ))}
                 </ol>
               </Card>

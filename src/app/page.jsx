@@ -103,8 +103,8 @@ export default function Landing() {
           <ol className="space-y-2">
             {EXAMPLE.map(([name, text, kind], i) => (
               <li key={name} className="flex gap-3 rounded-md border border-slate-200 bg-white p-3">
-                <span className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold text-white ${kind === "exception" ? "bg-amber-500" : kind === "human" ? "bg-forge-500" : "bg-emerald-500"}`}>{i + 1}</span>
-                <div><div className="text-sm font-semibold">{name}{kind === "human" && <span className="ml-2 rounded bg-orange-50 px-1.5 py-0.5 text-[10px] font-semibold text-orange-700">HUMAN JUDGMENT</span>}{kind === "exception" && <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">EXCEPTION</span>}</div><div className="text-sm text-slate-600">{text}</div></div>
+                <span className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold text-white ${kind === "exception" ? "bg-amber-500" : kind === "human" ? "bg-forge-500" : "bg-emerald-500"}`}>{i + 1}</span>
+                <div><div className="text-sm font-semibold">{name}{kind === "human" && <span className="ml-2 rounded bg-orange-50 px-1.5 py-0.5 text-xs font-semibold text-orange-700">HUMAN JUDGMENT</span>}{kind === "exception" && <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-700">EXCEPTION</span>}</div><div className="text-sm text-slate-600">{text}</div></div>
               </li>
             ))}
           </ol>

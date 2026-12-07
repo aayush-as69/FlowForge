@@ -130,7 +130,7 @@ export function Menu({ trigger, items, align = "right", label = "Menu" }) {
           {items.map((it) => (
             <button key={it.label} role="menuitem" type="button" disabled={it.disabled}
               onClick={() => { setOpen(false); it.onClick?.(); }}
-              className={cn("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm disabled:opacity-50 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none", it.danger ? "text-red-700" : "text-slate-700")}>
+              className={cn("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm disabled:opacity-50 hover:bg-slate-50 focus-visible:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-500", it.danger ? "text-red-700" : "text-slate-700")}>
               {it.icon && <it.icon className="size-4 opacity-70" />}{it.label}
             </button>
           ))}

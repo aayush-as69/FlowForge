@@ -44,9 +44,9 @@ function Profile({ v, canWrite, busy, onToggle }) {
       </div>
       {v.notes && <div role="note" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{v.notes}</div>}
       <div className="grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-lg bg-slate-50 p-3"><div className="text-lg font-semibold"><Rating value={v.rating} /></div><div className="text-[11px] text-slate-500">rating</div></div>
-        <div className="rounded-lg bg-slate-50 p-3"><div className="tnum text-lg font-semibold">{v.delivery_days} d</div><div className="text-[11px] text-slate-500">delivery</div></div>
-        <div className="rounded-lg bg-slate-50 p-3"><div className="tnum text-lg font-semibold">{v.warranty_years} yr</div><div className="text-[11px] text-slate-500">warranty</div></div>
+        <div className="rounded-lg bg-slate-50 p-3"><div className="text-lg font-semibold"><Rating value={v.rating} /></div><div className="text-xs text-slate-500">rating</div></div>
+        <div className="rounded-lg bg-slate-50 p-3"><div className="tnum text-lg font-semibold">{v.delivery_days} d</div><div className="text-xs text-slate-500">delivery</div></div>
+        <div className="rounded-lg bg-slate-50 p-3"><div className="tnum text-lg font-semibold">{v.warranty_years} yr</div><div className="text-xs text-slate-500">warranty</div></div>
       </div>
       <div className="space-y-2.5">
         {[["Reliability", v.reliability_score], ["Compliance", v.compliance_score]].map(([l, n]) => (
@@ -54,15 +54,15 @@ function Profile({ v, canWrite, busy, onToggle }) {
         ))}
       </div>
       <div>
-        <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Categories</h3>
+        <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Categories</h3>
         <div className="flex flex-wrap gap-1">{v.categories.map((c) => <Badge key={c} tone="blue">{titleCase(c)}</Badge>)}</div>
       </div>
       <div>
-        <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Catalog price vs history</h3>
+        <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Catalog price vs history</h3>
         {cats.length === 0 ? <p className="text-sm text-slate-500">No catalog prices on file.</p> : (
           <div className="overflow-x-auto rounded-md ring-1 ring-inset ring-slate-200">
             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500"><tr><th className="px-3 py-1.5 font-medium">Category</th><th className="px-3 py-1.5 text-right font-medium">Quote</th><th className="px-3 py-1.5 text-right font-medium">Hist. avg</th><th className="px-3 py-1.5 text-right font-medium">Δ</th></tr></thead>
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-3 py-1.5 font-medium">Category</th><th className="px-3 py-1.5 text-right font-medium">Quote</th><th className="px-3 py-1.5 text-right font-medium">Hist. avg</th><th className="px-3 py-1.5 text-right font-medium">Δ</th></tr></thead>
               <tbody className="divide-y divide-slate-100">{cats.map((c) => { const d = vendorDelta(v, c); return (
                 <tr key={c}><td className="px-3 py-1.5">{titleCase(c)}</td><td className="tnum px-3 py-1.5 text-right">{inr(v.catalog[c])}</td><td className="tnum px-3 py-1.5 text-right">{inr(v.historical_avg[c])}</td>
                   <td className={cn("tnum px-3 py-1.5 text-right", d > 15 && "font-semibold text-amber-700")}>{d === null ? "—" : `${d > 0 ? "+" : ""}${d}%`}</td></tr>); })}</tbody>
@@ -103,7 +103,7 @@ export default function Vendors() {
 
   const columns = [
     { key: "name", header: "Vendor", sort: (v) => v.name.toLowerCase(), render: (v) => (
-      <div className="flex min-w-44 items-center gap-2.5"><Avatar name={v.name} /><div className="min-w-0"><div className="font-medium text-slate-900">{v.name}</div>{v.notes && <div className="max-w-56 truncate text-[11px] text-red-600" title={v.notes}>{v.notes}</div>}</div></div>) },
+      <div className="flex min-w-44 items-center gap-2.5"><Avatar name={v.name} /><div className="min-w-0"><div className="font-medium text-slate-900">{v.name}</div>{v.notes && <div className="max-w-56 truncate text-xs text-red-600" title={v.notes}>{v.notes}</div>}</div></div>) },
     { key: "status", header: "Status", sort: (v) => Number(v.approved) * 2 + Number(v.available), render: (v) => <StatusPills v={v} /> },
     { key: "quote", header: "Laptop quote", align: "right", sort: (v) => v.catalog.laptop ?? 0, render: (v) => inr(v.catalog.laptop) },
     { key: "delta", header: "vs history", align: "right", sort: (v) => vendorDelta(v) ?? -999, render: (v) => { const d = vendorDelta(v); return <span className={cn(d > 15 && "font-semibold text-amber-700")}>{d === null ? "—" : `${d > 0 ? "+" : ""}${d}%`}</span>; } },

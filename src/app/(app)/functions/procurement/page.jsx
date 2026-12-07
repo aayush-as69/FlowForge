@@ -146,7 +146,7 @@ export default function Procurement() {
                     <div className="space-y-2">
                       <Field label="Request text sent by your system"><textarea className={cn(inputCls, "h-20 py-2")} value={text} onChange={(e) => setText(e.target.value)} /></Field>
                       <div className="text-xs font-medium text-slate-600">Equivalent call — <code className="font-mono">POST /api/requests</code> (cookie session or Bearer token):</div>
-                      <pre className="overflow-x-auto rounded-md bg-ink-900 p-3 font-mono text-[11px] leading-relaxed text-slate-200">{curl}</pre>
+                      <pre className="overflow-x-auto rounded-md bg-ink-900 p-3 font-mono text-xs leading-relaxed text-slate-200">{curl}</pre>
                       {apiDocs && <p className="text-xs text-slate-500">Interactive API docs: <a className="text-accent-600 underline" href="/api/docs" target="_blank">/api/docs</a></p>}
                     </div>
                   )}
@@ -183,7 +183,7 @@ export default function Procurement() {
                 : !recent.data?.items.length ? <EmptyState title="No requests yet" hint="Submit one on the left and it will show up here." />
                 : <ul className="divide-y divide-slate-100">{recent.data.items.map((w) => (
                   <li key={w.id}><Link href={`/workflows/${w.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-slate-50">
-                    <span className="min-w-0"><span className="block truncate font-medium text-slate-900">{w.title}</span><span className="block text-[11px] text-slate-400"><span className="font-mono">{w.ref}</span> · {relTime(w.created_at)}</span></span>
+                    <span className="min-w-0"><span className="block truncate font-medium text-slate-900">{w.title}</span><span className="block text-xs text-slate-500"><span className="font-mono">{w.ref}</span> · {relTime(w.created_at)}</span></span>
                     <StatusBadge status={w.status} /></Link></li>))}</ul>}
             </Card>
           )}

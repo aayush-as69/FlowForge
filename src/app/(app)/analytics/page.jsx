@@ -178,7 +178,7 @@ export default function Analytics() {
                     <ul className="divide-y divide-slate-100">
                       {d.approval_latency.by_role.map((x, i) => (
                         <li key={x.role} className="px-4 py-2.5 text-sm">
-                          <div className="flex justify-between"><span className="capitalize text-slate-700">{x.role} <span className="text-slate-400">({x.count})</span>{i === 0 && d.approval_latency.by_role.length > 1 && <Badge tone="amber" className="ml-2">Slowest</Badge>}</span><span className="tnum font-medium">{hoursLabel(x.avg_hours)}</span></div>
+                          <div className="flex justify-between"><span className="capitalize text-slate-700">{x.role} <span className="text-slate-500">({x.count})</span>{i === 0 && d.approval_latency.by_role.length > 1 && <Badge tone="amber" className="ml-2">Slowest</Badge>}</span><span className="tnum font-medium">{hoursLabel(x.avg_hours)}</span></div>
                           <div className="mt-1.5"><Progress value={(x.avg_hours / maxLat) * 100} tone={i === 0 ? "amber" : "blue"} label={`${x.role} average wait`} /></div>
                         </li>
                       ))}
@@ -203,10 +203,10 @@ export default function Analytics() {
               <Card>
                 <CardHeader title="Estimated savings" subtitle="An estimate from the assumptions below, not billing data" />
                 <div className="grid gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-4 [&>div]:bg-white [&>div]:p-4">
-                  <div><div className="text-[11px] font-semibold uppercase text-slate-500">Manual cost avoided</div><div className="tnum mt-1 text-xl font-semibold">{money(r.manual_cost, r.currency)}</div></div>
-                  <div><div className="text-[11px] font-semibold uppercase text-slate-500">FlowForge cost</div><div className="tnum mt-1 text-xl font-semibold">{money(r.total_cost, r.currency)}</div><div className="mt-1 text-xs text-slate-500">AI {money(r.ai_cost, r.currency)} · API {money(r.api_cost, r.currency)} · Human {money(r.human_cost, r.currency)}</div></div>
-                  <div><div className="text-[11px] font-semibold uppercase text-slate-500">Estimated savings</div><div className="mt-1 flex flex-wrap items-center gap-2"><span className="tnum text-xl font-semibold text-emerald-700">{money(r.savings, r.currency)}</span>{prev && pctChange(r.savings, prev.savings) !== null && <DeltaBadge value={pctChange(r.savings, prev.savings)} />}</div></div>
-                  <div><div className="text-[11px] font-semibold uppercase text-slate-500">Hours saved</div><div className="mt-1 flex flex-wrap items-center gap-2"><span className="tnum text-xl font-semibold">{r.hours_saved}</span>{prev && pctChange(r.hours_saved, prev.hours_saved) !== null && <DeltaBadge value={pctChange(r.hours_saved, prev.hours_saved)} />}</div></div>
+                  <div><div className="text-xs font-semibold uppercase text-slate-500">Manual cost avoided</div><div className="tnum mt-1 text-xl font-semibold">{money(r.manual_cost, r.currency)}</div></div>
+                  <div><div className="text-xs font-semibold uppercase text-slate-500">FlowForge cost</div><div className="tnum mt-1 text-xl font-semibold">{money(r.total_cost, r.currency)}</div><div className="mt-1 text-xs text-slate-500">AI {money(r.ai_cost, r.currency)} · API {money(r.api_cost, r.currency)} · Human {money(r.human_cost, r.currency)}</div></div>
+                  <div><div className="text-xs font-semibold uppercase text-slate-500">Estimated savings</div><div className="mt-1 flex flex-wrap items-center gap-2"><span className="tnum text-xl font-semibold text-emerald-700">{money(r.savings, r.currency)}</span>{prev && pctChange(r.savings, prev.savings) !== null && <DeltaBadge value={pctChange(r.savings, prev.savings)} />}</div></div>
+                  <div><div className="text-xs font-semibold uppercase text-slate-500">Hours saved</div><div className="mt-1 flex flex-wrap items-center gap-2"><span className="tnum text-xl font-semibold">{r.hours_saved}</span>{prev && pctChange(r.hours_saved, prev.hours_saved) !== null && <DeltaBadge value={pctChange(r.hours_saved, prev.hours_saved)} />}</div></div>
                 </div>
                 <details className="border-t border-slate-100 p-4 text-xs text-slate-600">
                   <summary className="cursor-pointer font-medium">Assumptions used</summary>

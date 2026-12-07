@@ -23,19 +23,19 @@ export function AuditRow({ e, showWorkflow, showDate }) {
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="text-sm font-medium text-slate-900">{humanAction(e.action)}</span>
             <span className="text-xs text-slate-500">{e.actor}</span>
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">{categoryLabel(categoryOf(e.action))}</span>
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-slate-500">{categoryLabel(categoryOf(e.action))}</span>
             {showWorkflow && e.workflow_ref && <Badge>{e.workflow_ref}</Badge>}
             {e.result && e.result !== "recorded" && <Badge tone={RESULT_TONE[e.result] || "slate"}>{e.result}</Badge>}
-            {e.duration_ms !== null && e.duration_ms !== undefined && <span className="tnum text-[11px] text-slate-400">{e.duration_ms} ms</span>}
+            {e.duration_ms !== null && e.duration_ms !== undefined && <span className="tnum text-xs text-slate-500">{e.duration_ms} ms</span>}
           </div>
           {e.reason && <div className={cn("mt-0.5 text-xs text-slate-600", !open && "line-clamp-2")}>{e.reason}</div>}
         </div>
       </button>
       {open && (
         <div className="mt-2 grid gap-2 sm:ml-[148px] md:grid-cols-2">
-          <div><div className="mb-1 text-[11px] font-semibold uppercase text-slate-500">Input</div><Json value={e.input} /></div>
-          <div><div className="mb-1 text-[11px] font-semibold uppercase text-slate-500">Output</div><Json value={e.output} /></div>
-          <div className="text-[11px] text-slate-500 md:col-span-2">Status: <b>{e.status}</b> · Event #{e.id}</div>
+          <div><div className="mb-1 text-xs font-semibold uppercase text-slate-500">Input</div><Json value={e.input} /></div>
+          <div><div className="mb-1 text-xs font-semibold uppercase text-slate-500">Output</div><Json value={e.output} /></div>
+          <div className="text-xs text-slate-500 md:col-span-2">Status: <b>{e.status}</b> · Event #{e.id}</div>
         </div>
       )}
     </li>

@@ -22,15 +22,15 @@ export function KpiCard({ label, value, hint, tone = "slate", icon: Icon, href, 
   const body = (
     <div className={cn("group flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,.04)] transition-all", href && "hover:-translate-y-px hover:border-slate-300 hover:shadow-md")}>
       <div className="flex items-start justify-between gap-2">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</div>
+        <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</div>
         {Icon && <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", t.chip)}><Icon className="size-4" aria-hidden /></span>}
       </div>
       <div className={cn("tnum mt-2 text-[28px] font-semibold leading-none tracking-tight", t.value)}>{value}</div>
       <div className="mt-2 flex min-h-[20px] flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-        {hasDelta && (delta === null ? <span className="text-slate-400">No earlier data</span> : <DeltaBadge value={delta} goodWhen={goodWhen} />)}
+        {hasDelta && (delta === null ? <span className="text-slate-500">No earlier data</span> : <DeltaBadge value={delta} goodWhen={goodWhen} />)}
         <span className="min-w-0">{hasDelta && deltaLabel ? deltaLabel : hint}</span>
       </div>
-      {hasDelta && deltaLabel && hint && <div className="mt-0.5 text-xs text-slate-400">{hint}</div>}
+      {hasDelta && deltaLabel && hint && <div className="mt-0.5 text-xs text-slate-500">{hint}</div>}
       {spark && spark.length > 1 && <div className="mt-auto pt-3"><Sparkline values={spark} color={t.spark} label={sparkLabel || `${label} trend`} /></div>}
     </div>
   );
@@ -57,7 +57,7 @@ export function ActionTile({ href, icon: Icon, title, subtitle, count, primary }
         <span className={cn("block truncate text-sm font-medium", primary ? "text-white" : "text-slate-900")}>{title}</span>
         <span className={cn("block truncate text-xs", primary ? "text-accent-100" : "text-slate-500")}>{subtitle}</span>
       </span>
-      {count ? <span className="tnum rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">{count}</span> : <ArrowRight aria-hidden className={cn("size-4 shrink-0 transition-transform group-hover:translate-x-0.5", primary ? "text-white/80" : "text-slate-400")} />}
+      {count ? <span className="tnum rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">{count}</span> : <ArrowRight aria-hidden className={cn("size-4 shrink-0 transition-transform group-hover:translate-x-0.5", primary ? "text-white/80" : "text-slate-400")} />}
     </Link>
   );
 }

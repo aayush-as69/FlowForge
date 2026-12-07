@@ -16,7 +16,7 @@ export const LEVEL_TONE = { 2: "amber", 3: "orange" };
 function Block({ title, children, tone }) {
   return (
     <div className={cn("rounded-md p-3", tone === "rec" ? "bg-accent-50 ring-1 ring-inset ring-accent-100" : "bg-slate-50")}>
-      <div className={cn("mb-1 text-[11px] font-semibold uppercase tracking-wide", tone === "rec" ? "text-accent-700" : "text-slate-500")}>{title}</div>
+      <div className={cn("mb-1 text-xs font-semibold uppercase tracking-wide", tone === "rec" ? "text-accent-700" : "text-slate-500")}>{title}</div>
       <div className="text-sm leading-relaxed text-slate-800">{children}</div>
     </div>
   );
@@ -25,7 +25,7 @@ function Block({ title, children, tone }) {
 function Fact({ label, children, tone }) {
   return (
     <div className="min-w-0">
-      <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</div>
+      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
       <div className={cn("tnum mt-0.5 truncate text-sm font-semibold", tone || "text-slate-900")}>{children}</div>
     </div>
   );
@@ -100,7 +100,7 @@ export default function ApprovalDetail({ approval: a, onDone, ask }) {
 
       <div className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-4">
         <div className="min-w-0">
-          <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Requester</div>
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Requester</div>
           <div className="mt-1 flex items-center gap-2"><Avatar name={a.requester || "?"} className="size-6" /><span className="truncate text-sm font-semibold text-slate-900">{a.requester || "—"}</span></div>
         </div>
         <Fact label="Order value">{amount === null ? "—" : inr(amount)}</Fact>
@@ -127,7 +127,7 @@ export default function ApprovalDetail({ approval: a, onDone, ask }) {
           )}
           {sd.alternatives_rejected?.length > 0 && (
             <div>
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Alternatives FlowForge checked</div>
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Alternatives FlowForge checked</div>
               <ul className="space-y-1">{sd.alternatives_rejected.map((r) => <li key={r.vendor} className="text-xs text-slate-700"><span className="mr-1 text-red-500">✕</span><span className="font-medium">{r.vendor}</span> — {r.why.join("; ")}</li>)}</ul>
             </div>
           )}
@@ -136,9 +136,9 @@ export default function ApprovalDetail({ approval: a, onDone, ask }) {
           {Array.isArray(sd.policy) && <PolicyList results={sd.policy} />}
         </div>
         <aside className="rounded-lg border border-slate-200 p-3" aria-label="Approval timeline">
-          <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Timeline</h3>
+          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Timeline</h3>
           <VerticalTimeline items={timeline} />
-          <p className="mt-3 border-t border-slate-100 pt-2 text-[11px] text-slate-500">Requested {relTime(a.created_at)} · {fmtDateTime(a.created_at)}</p>
+          <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-500">Requested {relTime(a.created_at)} · {fmtDateTime(a.created_at)}</p>
         </aside>
       </div>
 

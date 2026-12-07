@@ -17,7 +17,7 @@ const TONES = {
 
 export function Badge({ tone = "slate", children, className }) {
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset", TONES[tone], className)}>
+    <span className={cn("inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset", TONES[tone], className)}>
       {children}
     </span>
   );
@@ -87,7 +87,7 @@ export function PageHeader({ title, subtitle, actions, eyebrow }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        {eyebrow && <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-accent-600">{eyebrow}</div>}
+        {eyebrow && <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-accent-600">{eyebrow}</div>}
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">{title}</h1>
         {subtitle && <p className="mt-1 max-w-3xl text-sm text-slate-500">{subtitle}</p>}
       </div>
@@ -100,7 +100,7 @@ export function Stat({ label, value, hint, tone = "slate", href }) {
   const tones = { slate: "text-slate-900", amber: "text-amber-700", red: "text-red-700", green: "text-emerald-700", blue: "text-accent-700" };
   const body = (
     <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,.04)] transition-colors hover:border-slate-300">
-      <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</div>
+      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
       <div className={cn("tnum mt-1 text-2xl font-semibold tracking-tight", tones[tone])}>{value}</div>
       {hint && <div className="mt-0.5 text-xs text-slate-500">{hint}</div>}
     </div>
@@ -158,7 +158,7 @@ export function Tabs({ tabs, value, onChange }) {
           className={cn("-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors",
             value === t.key ? "border-accent-600 text-accent-700" : "border-transparent text-slate-500 hover:text-slate-800")}>
           {t.label}
-          {t.count !== undefined && <span className="tnum rounded bg-slate-100 px-1.5 text-[11px] text-slate-600">{t.count}</span>}
+          {t.count !== undefined && <span className="tnum rounded bg-slate-100 px-1.5 text-xs text-slate-600">{t.count}</span>}
         </button>
       ))}
     </div>
@@ -175,9 +175,9 @@ export function Kv({ label, children, mono }) {
 }
 
 export function Json({ value, className }) {
-  if (value === null || value === undefined) return <span className="text-xs text-slate-400">—</span>;
+  if (value === null || value === undefined) return <span className="text-xs text-slate-500">—</span>;
   return (
-    <pre className={cn("max-h-64 overflow-auto rounded-md bg-slate-50 p-2.5 font-mono text-[11px] leading-relaxed text-slate-700 ring-1 ring-inset ring-slate-200", className)}>
+    <pre className={cn("max-h-64 overflow-auto rounded-md bg-slate-50 p-2.5 font-mono text-xs leading-relaxed text-slate-700 ring-1 ring-inset ring-slate-200", className)}>
       {JSON.stringify(value, null, 2)}
     </pre>
   );
@@ -197,15 +197,15 @@ export function Pager({ page, pages, total, onPage }) {
   );
 }
 
-export const inputCls = "h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-100";
+export const inputCls = "h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-base sm:text-sm text-slate-900 placeholder:text-slate-500 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/40";
 
 export function Field({ label, hint, error, children }) {
   return (
     <label className="block">
       <span className="mb-1 block text-xs font-medium text-slate-700">{label}</span>
       {children}
-      {hint && !error && <span className="mt-1 block text-[11px] text-slate-500">{hint}</span>}
-      {error && <span className="mt-1 block text-[11px] text-red-600">{error}</span>}
+      {hint && !error && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
+      {error && <span className="mt-1 block text-xs text-red-600">{error}</span>}
     </label>
   );
 }
@@ -237,7 +237,7 @@ export function Segmented({ value, onChange, options, label }) {
       {options.map((o) => (
         <button key={o.key} type="button" aria-pressed={value === o.key} onClick={() => onChange(o.key)}
           className={cn("flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors", value === o.key ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}>
-          {o.label}{o.count !== undefined && <span className="tnum text-[11px] text-slate-400">{o.count}</span>}
+          {o.label}{o.count !== undefined && <span className="tnum text-xs text-slate-500">{o.count}</span>}
         </button>
       ))}
     </div>
@@ -256,12 +256,12 @@ export function SeverityBadge({ level }) {
 
 /** +12.5% / −3% change chip. `goodWhen` says which direction is good ("up" or "down"). */
 export function DeltaBadge({ value, goodWhen = "up", suffix = "%" }) {
-  if (value === null || value === undefined || Number.isNaN(value)) return <span className="text-xs text-slate-400">—</span>;
+  if (value === null || value === undefined || Number.isNaN(value)) return <span className="text-xs text-slate-500">—</span>;
   const flat = Math.abs(value) < 0.05;
   const good = flat ? null : (value > 0) === (goodWhen === "up");
   const Icon = value > 0 ? ArrowUp : ArrowDown;
   return (
-    <span className={cn("tnum inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold", flat ? "bg-slate-100 text-slate-600" : good ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700")}>
+    <span className={cn("tnum inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-xs font-semibold", flat ? "bg-slate-100 text-slate-600" : good ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700")}>
       {!flat && <Icon className="size-3" aria-hidden />}{Math.abs(value).toFixed(1)}{suffix}
     </span>
   );
@@ -275,7 +275,7 @@ export function Progress({ value, tone = "blue", label }) {
 
 export function Avatar({ name, className }) {
   const initials = (name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-  return <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-full bg-accent-100 text-[11px] font-semibold text-accent-700", className)}>{initials}</span>;
+  return <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-full bg-accent-100 text-xs font-semibold text-accent-700", className)}>{initials}</span>;
 }
 
 /**
@@ -294,7 +294,7 @@ export function DataTable({ columns, rows, rowKey = "id", onRowClick, empty, ini
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
-        <thead className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+        <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500">
           <tr>
             {columns.map((c) => (
               <th key={c.key} scope="col" className={cn("whitespace-nowrap px-4 py-2.5", c.align === "right" && "text-right", c.className)}
@@ -311,8 +311,8 @@ export function DataTable({ columns, rows, rowKey = "id", onRowClick, empty, ini
         <tbody className="divide-y divide-slate-100">
           {sorted.map((r) => (
             <tr key={r[rowKey]} onClick={onRowClick ? () => onRowClick(r) : undefined} tabIndex={onRowClick ? 0 : undefined}
-              onKeyDown={onRowClick ? (e) => { if (e.key === "Enter") onRowClick(r); } : undefined}
-              className={cn("transition-colors", onRowClick && "cursor-pointer hover:bg-slate-50 focus:bg-slate-50 focus:outline-none")}>
+              onKeyDown={onRowClick ? (e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onRowClick(r); } } : undefined}
+              className={cn("transition-colors", onRowClick && "cursor-pointer hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-500")}>
               {columns.map((c) => <td key={c.key} className={cn(dense ? "px-4 py-2" : "px-4 py-3", c.align === "right" && "text-right tnum", c.className)}>{c.render ? c.render(r) : r[c.key]}</td>)}
             </tr>
           ))}
