@@ -66,6 +66,9 @@ function NewWorkflow({ open, onClose, templates, initialTemplate }) {
   );
 }
 
+// Template keys use hyphens and names are singular; definitions use underscores and plurals.
+const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/s$/, "");
+
 function WorkflowCard({ w, admin, canRun, running, onRun }) {
   return (
     <li className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,.04)] transition-shadow hover:shadow-md">
@@ -79,7 +82,7 @@ function WorkflowCard({ w, admin, canRun, running, onRun }) {
           </div>
         </div>
       </div>
-      <p className="mt-3 line-clamp-2 min-h-10 text-sm text-slate-600">{w.description || "No description."}</p>
+      <p className="mt-3 line-clamp-3 min-h-[3.75rem] text-sm text-slate-600">{w.description || "No description."}</p>
       <div className="mt-3 flex items-center gap-4 text-xs text-slate-500">
         <span className="inline-flex items-center gap-1"><ListChecks className="size-3.5" aria-hidden />{w.steps} steps</span>
         <span className="inline-flex items-center gap-1"><FlaskConical className="size-3.5" aria-hidden />{w.tests} tests</span>
@@ -87,7 +90,7 @@ function WorkflowCard({ w, admin, canRun, running, onRun }) {
       {w.versions.length > 1 && <p className="mt-2 text-xs text-slate-500">Versions: {w.versions.map((v) => `v${v.version} ${v.status}`).join(" · ")}</p>}
       {running && <RunBox def={w} />}
       <div className="mt-auto flex gap-2 pt-4">
-        {w.runnable && canRun && <Button size="sm" onClick={onRun}><Play className="size-3.5" />Run</Button>}
+        {w.runnable && canRun && <Button size="sm" variant="secondary" onClick={onRun}><Play className="size-3.5" />Run</Button>}
         <Button size="sm" variant={admin ? "primary" : "secondary"} href={`/builder/${w.id}`}>{admin ? "Open" : "View"}</Button>
       </div>
     </li>
@@ -143,16 +146,19 @@ export default function BuilderHome() {
         <Async state={templates}>
           {(list) => (
             <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {list.map((t) => (
+              {list.map((t) => {
+                const inUse = (items || []).some((w) => norm(w.key) === norm(t.key) || norm(w.name) === norm(t.name));
+                return (
                 <li key={t.key} className={cn("flex flex-col rounded-xl border border-dashed border-slate-300 bg-white/60 p-4")}>
-                  <div className="font-medium text-slate-900">{t.name}</div>
+                  <div className="flex items-center justify-between gap-2 font-medium text-slate-900">{t.name}{inUse && <Badge tone="slate">Already in your workflows</Badge>}</div>
                   <p className="mt-0.5 text-sm text-slate-600">{t.description}</p>
                   <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">
                     <span>{t.steps} steps · {t.tests} test cases</span>
                     {admin && <Button size="sm" onClick={() => setCreating({ template: t.key })}>Use template</Button>}
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </Async>

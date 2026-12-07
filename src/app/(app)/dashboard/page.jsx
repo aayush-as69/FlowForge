@@ -125,7 +125,7 @@ export default function Dashboard() {
               <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 [&>*]:min-w-0">
                 <KpiCard label="Active workflows" value={m.active_workflows} hint="running or waiting" tone="blue" icon={Activity} href="/workflows?status=active" />
                 <KpiCard label="Completed today" value={m.completed_today} hint={`${m.completed_total} all-time`} tone="green" icon={CheckCircle2} href="/workflows?status=completed"
-                  delta={yesterday === undefined ? undefined : pctChange(today, yesterday)} deltaLabel="vs yesterday" spark={spark} sparkLabel="Workflows completed per day, last 7 days" />
+                  delta={yesterday === undefined ? undefined : pctChange(today, yesterday)} deltaAbs={yesterday !== undefined && yesterday < 5 ? today - yesterday : undefined} deltaLabel="vs yesterday" spark={spark} sparkLabel="Workflows completed per day, last 7 days" />
                 <KpiCard label="Pending review" value={m.pending_review} hint="human decisions" tone={m.pending_review ? "amber" : "slate"} icon={ClipboardCheck} href={can("approvals:read") ? "/approvals" : undefined} />
                 <KpiCard label="Open exceptions" value={m.open_exceptions} hint="need resolution" tone={m.open_exceptions ? "red" : "slate"} icon={AlertTriangle} href={can("exceptions:read") ? "/exceptions" : undefined} />
                 <KpiCard label="Automation rate" value={`${m.automation_rate}%`} hint="all time, no human needed" tone="green" icon={Gauge}
@@ -135,14 +135,13 @@ export default function Dashboard() {
               </div>
 
               <Card>
-                <div className="grid gap-2 p-3 sm:grid-cols-2 xl:grid-cols-4">
-                  {can("requests:create") && <ActionTile primary href="/functions/procurement" icon={FilePlus2} title="Start procurement" subtitle="Submit a new purchase request" />}
+                <div className="grid gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {can("requests:create") && <ActionTile primary href="/functions/procurement" icon={FilePlus2} title="Start procurement" subtitle="Submit a purchase request" />}
                   <ActionTile href="/builder" icon={Blocks} title="Open builder" subtitle="Design or edit a workflow" />
-                  {can("approvals:read") && <ActionTile href="/approvals" icon={ClipboardCheck} title="Review approvals" subtitle="Decisions waiting on a human" count={pending || undefined} />}
                   {can("exceptions:read") && <ActionTile href="/exceptions" icon={AlertTriangle} title="Resolve exceptions" subtitle={m.open_exceptions ? `${m.open_exceptions} open` : "Nothing open"} />}
                   <ActionTile href="/workflows" icon={WorkflowIcon} title="Browse workflows" subtitle="Every run, with live status" />
                   {compare && <ActionTile href="/analytics" icon={BarChart3} title="Open analytics" subtitle="Trends, ROI and bottlenecks" />}
-                  <ActionTile href="/action-center" icon={ListChecks} title="Action center" subtitle="Everything that needs a person" />
+                  <ActionTile href="/action-center" icon={ListChecks} title="Action center" subtitle="Everything needing a person" />
                 </div>
               </Card>
 

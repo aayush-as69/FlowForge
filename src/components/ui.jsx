@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Search, X as XIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Search, X as XIcon } from "lucide-react";
 
 export const cn = (...c) => c.filter(Boolean).join(" ");
 
@@ -224,9 +224,12 @@ export function SearchInput({ value, onChange, placeholder = "Search", className
 
 export function Select({ value, onChange, options, label, className }) {
   return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={cn(inputCls, "w-auto cursor-pointer pr-7", className)}>
-      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
+    <span className="relative inline-flex">
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={cn(inputCls, "w-auto cursor-pointer appearance-none pr-8", className)}>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
+    </span>
   );
 }
 
@@ -254,15 +257,18 @@ export function SeverityBadge({ level }) {
   return <Badge tone={tone}><span className={cn("size-1.5 rounded-full", { red: "bg-red-500", orange: "bg-orange-500", amber: "bg-amber-500", slate: "bg-slate-400", blue: "bg-accent-500" }[tone])} />{label}</Badge>;
 }
 
+/** Whole numbers once a change is 10 or more, one decimal below that, so "900.0%" never shows. */
+const fmtDelta = (a) => (a >= 10 || Number.isInteger(a) ? String(Math.round(a)) : a.toFixed(1));
+
 /** +12.5% / −3% change chip. `goodWhen` says which direction is good ("up" or "down"). */
-export function DeltaBadge({ value, goodWhen = "up", suffix = "%" }) {
+export function DeltaBadge({ value, goodWhen = "up", suffix = "%", signed = false }) {
   if (value === null || value === undefined || Number.isNaN(value)) return <span className="text-xs text-slate-500">—</span>;
   const flat = Math.abs(value) < 0.05;
   const good = flat ? null : (value > 0) === (goodWhen === "up");
   const Icon = value > 0 ? ArrowUp : ArrowDown;
   return (
     <span className={cn("tnum inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-xs font-semibold", flat ? "bg-slate-100 text-slate-600" : good ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700")}>
-      {!flat && <Icon className="size-3" aria-hidden />}{Math.abs(value).toFixed(1)}{suffix}
+      {!flat && <Icon className="size-3" aria-hidden />}{signed && !flat ? (value > 0 ? "+" : "−") : ""}{fmtDelta(Math.abs(value))}{suffix}
     </span>
   );
 }

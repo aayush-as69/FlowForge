@@ -16,7 +16,7 @@ const TONE = {
  * KPI card: label, big value, optional change chip (DeltaBadge) with what it is compared to, optional sparkline.
  * `delta` is a percentage change (or null when there is nothing to compare with); `goodWhen` says which direction is good.
  */
-export function KpiCard({ label, value, hint, tone = "slate", icon: Icon, href, delta, goodWhen = "up", deltaLabel, spark, sparkLabel }) {
+export function KpiCard({ label, value, hint, tone = "slate", icon: Icon, href, delta, deltaAbs, goodWhen = "up", deltaLabel, spark, sparkLabel }) {
   const t = TONE[tone];
   const hasDelta = delta !== undefined;
   const body = (
@@ -27,7 +27,7 @@ export function KpiCard({ label, value, hint, tone = "slate", icon: Icon, href, 
       </div>
       <div className={cn("tnum mt-2 text-[28px] font-semibold leading-none tracking-tight", t.value)}>{value}</div>
       <div className="mt-2 flex min-h-[20px] flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-        {hasDelta && (delta === null ? <span className="text-slate-500">No earlier data</span> : <DeltaBadge value={delta} goodWhen={goodWhen} />)}
+        {hasDelta && (delta === null ? <span className="text-slate-500">No earlier data</span> : deltaAbs !== undefined ? <DeltaBadge value={deltaAbs} goodWhen={goodWhen} suffix="" signed /> : <DeltaBadge value={delta} goodWhen={goodWhen} />)}
         <span className="min-w-0">{hasDelta && deltaLabel ? deltaLabel : hint}</span>
       </div>
       {hasDelta && deltaLabel && hint && <div className="mt-0.5 text-xs text-slate-500">{hint}</div>}
