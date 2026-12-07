@@ -71,6 +71,20 @@ function Editor({ def, reload }) {
   const change = useCallback((patch, key) => { setHist((h) => push(h, { ...h.present, ...patch }, { key })); setNotice(null); }, []);
   const select = useCallback((id) => { setSelectedId(id); if (id) { setTab("step"); setSheet(true); } else setSheet(false); }, []);
 
+  // The settings panel sits beside the canvas, far above the "Steps as a list" card. Picking a step from that list used to
+  // fill the panel off-screen, so Inspect looked dead. From the list, bring the panel into view and move focus to it, which
+  // is also what a keyboard or screen-reader user needs. The canvas is already next to the panel, so it keeps focus.
+  const panelRef = useRef(null);
+  const [reveal, setReveal] = useState(0);
+  const selectFromList = useCallback((id) => { select(id); setReveal((n) => n + 1); }, [select]);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!reveal || !panel) return;
+    panel.focus({ preventScroll: true });
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    panel.scrollIntoView?.({ block: "nearest", behavior: calm ? "auto" : "smooth" });
+  }, [reveal]);
+
   // ---- structural edits (the canvas and the list both call these)
   const steps = draft.steps;
   const addStep = (type, index = steps.length) => {
@@ -149,8 +163,8 @@ function Editor({ def, reload }) {
   const meta = selected && (TYPE_META[selected.type] || TYPE_META.notify);
 
   const panel = (
-    <aside aria-label="Settings panel"
-      className={cn(sheet ? "flex" : "hidden", "lg:flex fixed inset-x-0 bottom-0 z-30 max-h-[58vh] flex-col rounded-t-2xl bg-white shadow-[0_-10px_40px_rgba(15,23,42,.2)] ring-1 ring-slate-200",
+    <aside aria-label="Settings panel" ref={panelRef} tabIndex={-1}
+      className={cn(sheet ? "flex" : "hidden", "scroll-mt-20 lg:flex fixed inset-x-0 bottom-0 z-30 max-h-[58vh] flex-col rounded-t-2xl bg-white shadow-[0_-10px_40px_rgba(15,23,42,.2)] ring-1 ring-slate-200",
         "lg:static lg:z-auto lg:h-[calc(100vh-13.5rem)] lg:max-h-none lg:min-h-[560px] lg:rounded-xl lg:shadow-[0_1px_2px_rgba(15,23,42,.04)] lg:ring-slate-200")}>
       <div className="flex items-center justify-between gap-2 px-3 pt-2 lg:hidden">
         <span aria-hidden className="mx-auto h-1 w-10 rounded-full bg-slate-300" />
@@ -250,7 +264,7 @@ function Editor({ def, reload }) {
       </div>
 
       <StepList steps={steps} selectedId={selected?.id || null} validation={validation} states={states} editable={editable}
-        onSelect={select} onPatch={patch} onMove={move} onRemove={remove} onDuplicate={duplicate} onAdd={addStep} />
+        onSelect={selectFromList} onPatch={patch} onMove={move} onRemove={remove} onDuplicate={duplicate} onAdd={addStep} />
       <CaseEditor cases={draft.tests} results={results} disabled={!editable} onChange={(tests, key) => change({ tests }, key)} />
 
       <ConfirmDialog open={publishOpen} onClose={() => setPublishOpen(false)} title="Publish this version?" confirmLabel="Publish version"
