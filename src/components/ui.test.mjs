@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement as h } from "react";
 import { renderToStaticMarkup as html } from "react-dom/server";
-import { Async, Avatar, Badge, Button, ConfirmDialog, Delta, EmptyState, ErrorState, Field, Modal, PageHeader, Pager, SearchInput, Stat, StatusBadge, cn } from "./ui.jsx";
+import { Async, Badge, Button, EmptyState, ErrorState, Field, PageHeader, Pager, StatusBadge, cn } from "./ui.jsx";
 
 test("cn drops falsy classes", () => {
   assert.equal(cn("a", false, null, undefined, "b"), "a b");
@@ -67,47 +67,4 @@ test("Async renders loading, error, empty and data states", () => {
   const empty = Object.assign((d) => !d.items.length, { element: h("i", null, "EMPTY") });
   assert.match(html(h(Async, { state: { data: { items: [] }, error: null, loading: false }, empty }, child)), /EMPTY/);
   assert.match(html(h(Async, { state: { data: { items: [1, 2] }, error: null, loading: false }, empty }, child)), /got 2/);
-});
-
-test("Delta shows direction and colours it by whether the change is good news", () => {
-  const up = html(h(Delta, { pct: 12.4, label: "vs yesterday" }));
-  assert.match(up, /\+12%/);
-  assert.match(up, /emerald/);
-  assert.match(up, /vs yesterday/);
-  assert.match(html(h(Delta, { pct: -30 })), /text-red-600/);
-  assert.match(html(h(Delta, { pct: 20, good: false })), /text-red-600/); // more failures is bad even though it went up
-  assert.match(html(h(Delta, { pct: 0 })), /0%/);
-  assert.equal(html(h(Delta, { pct: null })), "");
-  assert.equal(html(h(Delta, { pct: Number.NaN })), "");
-});
-
-test("Stat renders its value, hint and optional change", () => {
-  const out = html(h(Stat, { label: "Completed today", value: 9, hint: "128 all-time", delta: { pct: 50, label: "vs yesterday" } }));
-  for (const t of ["Completed today", "128 all-time", "\\+50%"]) assert.match(out, new RegExp(t));
-  assert.doesNotMatch(html(h(Stat, { label: "X", value: 1 })), /vs yesterday/);
-});
-
-test("Modal renders nothing when closed and an accessible dialog when open", () => {
-  assert.equal(html(h(Modal, { open: false, title: "Hidden" }, "body")), "");
-  const out = html(h(Modal, { open: true, title: "Reject request", description: "This cannot be undone", footer: h("button", null, "Go") }, "Details"));
-  assert.match(out, /role="dialog"/);
-  assert.match(out, /aria-modal="true"/);
-  for (const t of ["Reject request", "This cannot be undone", "Details", "Go"]) assert.match(out, new RegExp(t));
-});
-
-test("ConfirmDialog offers a cancel and a confirm action", () => {
-  const out = html(h(ConfirmDialog, { open: true, title: "Delete?", confirmLabel: "Delete", tone: "danger", onConfirm() {}, onCancel() {} }));
-  assert.match(out, />Cancel</);
-  assert.match(out, />Delete</);
-});
-
-test("SearchInput is labelled for assistive tech and shows its value", () => {
-  const out = html(h(SearchInput, { value: "laptop", onChange() {}, label: "Search workflows" }));
-  assert.match(out, /aria-label="Search workflows"/);
-  assert.match(out, /value="laptop"/);
-});
-
-test("Avatar shows up to two initials and a fallback", () => {
-  assert.match(html(h(Avatar, { name: "Rita Sharma Kumar" })), />RS</);
-  assert.match(html(h(Avatar, { name: "" })), />\?</);
 });

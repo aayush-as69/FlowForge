@@ -1,5 +1,7 @@
 "use client";
-import { Badge, Json, cn } from "@/components/ui";
+import { ExternalLink, Globe, FlaskConical } from "lucide-react";
+import { Badge, Json, Progress, cn } from "@/components/ui";
+import { scoreTone } from "@/lib/ops";
 import { inr, titleCase } from "@/lib/format";
 
 export function PolicyList({ results }) {
@@ -36,7 +38,7 @@ export function VendorTable({ offers, selectedId, compact }) {
                 <td className="tnum px-2.5 py-2">{o.delivery_days} d</td>
                 <td className="tnum px-2.5 py-2">{o.rating}</td>
                 <td className="tnum px-2.5 py-2">{o.warranty_years} yr</td>
-                <td className="tnum px-2.5 py-2">{o.reliability}%</td>
+                <td className="px-2.5 py-2"><div className="flex w-24 items-center gap-1.5"><Progress value={o.reliability} tone={scoreTone(o.reliability)} label={`${o.name} reliability`} /><span className="tnum text-[11px]">{o.reliability}%</span></div></td>
                 <td className={cn("tnum px-2.5 py-2", anomaly && "font-semibold text-amber-700")}>{o.price_delta_pct === null ? "—" : `${o.price_delta_pct > 0 ? "+" : ""}${o.price_delta_pct}%`}</td>
                 <td className="tnum px-2.5 py-2">{o.eligible ? o.score.toFixed(3) : "—"}</td>
                 <td className="px-2.5 py-2">
@@ -70,18 +72,29 @@ function MarketView({ out }) {
   const { price, signals, assessment } = out;
   const tone = { in_line: "green", above_market: "amber", below_market: "amber" }[assessment.verdict];
   const sources = [...(price.sources || []), ...(signals.sources || [])].filter((u) => /^https?:\/\//.test(u));
+  const live = price.delivery === "olostep";
+  const hasRange = price.low != null && price.high != null && price.high > price.low && out.vendor_unit_price != null;
+  const pos = hasRange ? Math.max(0, Math.min(100, ((out.vendor_unit_price - price.low) / (price.high - price.low)) * 100)) : null;
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={tone}>{titleCase(assessment.verdict)}{assessment.delta_pct != null && ` (${assessment.delta_pct > 0 ? "+" : ""}${assessment.delta_pct}%)`}</Badge>
-        <Badge>{price.delivery === "olostep" ? "Live web research · Olostep" : "Simulated"}</Badge>
+        <Badge tone={live ? "green" : "slate"}>{live ? <Globe className="size-3" aria-hidden /> : <FlaskConical className="size-3" aria-hidden />}{live ? "Live web research · Olostep" : "Simulated"}</Badge>
         {signals.sentiment && <Badge tone={signals.sentiment === "negative" ? "amber" : undefined}>vendor signals: {signals.sentiment}</Badge>}
       </div>
       {price.typical != null && <p className="text-sm text-slate-700">Market typical {inr(price.typical)}{price.low != null && price.high != null && ` (range ${inr(price.low)} – ${inr(price.high)})`} · vendor {inr(out.vendor_unit_price)}</p>}
+      {pos !== null && (
+        <div aria-label="Vendor price within the market range">
+          <div className="relative h-2 rounded-full bg-gradient-to-r from-emerald-100 via-slate-100 to-amber-100">
+            <span className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent-600 ring-2 ring-white" style={{ left: `${pos}%` }} />
+          </div>
+          <div className="tnum mt-1 flex justify-between text-[11px] text-slate-500"><span>{inr(price.low)}</span><span>{inr(price.high)}</span></div>
+        </div>
+      )}
       <ul className="list-disc pl-5 text-xs text-slate-600">{assessment.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
       {signals.summary && <p className="text-xs text-slate-600">{signals.summary}</p>}
       {(price.evidence || []).length > 0 && <p className="text-xs text-slate-500">Price confirmed on {price.evidence.filter((e) => e.found.includes("typical")).length} of {price.evidence.length} cited pages checked.</p>}
-      {sources.length > 0 && <ul className="text-xs">{sources.map((u) => <li key={u}><a href={u} target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline break-all">{u}</a></li>)}</ul>}
+      {sources.length > 0 && <ul className="space-y-0.5 text-xs">{sources.map((u) => <li key={u}><a href={u} target="_blank" rel="noopener noreferrer" className="inline-flex items-start gap-1 break-all text-accent-600 hover:underline"><ExternalLink className="mt-0.5 size-3 shrink-0" aria-hidden />{u}</a></li>)}</ul>}
     </div>
   );
 }

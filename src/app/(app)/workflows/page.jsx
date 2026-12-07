@@ -1,44 +1,88 @@
 "use client";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useApi } from "@/lib/hooks";
-import { Async, Badge, Button, Card, EmptyState, PageHeader, Pager, ProgressBar, SearchInput, Segmented, StatusBadge, thCls } from "@/components/ui";
+import { Async, Badge, Button, Card, DataTable, EmptyState, FilterBar, PageHeader, Pager, SearchInput, Segmented, Select, StatusBadge, cn } from "@/components/ui";
 import { inr, relTime, titleCase } from "@/lib/format";
+import { DATE_RANGES, elapsed, inDateRange, progressPct } from "@/lib/ops";
 
-const FILTERS = [["", "All"], ["active", "Active"], ["waiting_human", "Waiting for human"], ["completed", "Completed"], ["failed", "Failed"], ["cancelled", "Cancelled"]];
+const STATUSES = [["", "All"], ["active", "Active"], ["waiting_human", "Needs a person"], ["completed", "Completed"], ["failed", "Failed"], ["cancelled", "Cancelled"]];
+
+function ProgressCell({ w }) {
+  const pct = progressPct(w.progress);
+  const tone = w.status === "failed" ? "bg-red-500" : w.status === "completed" ? "bg-emerald-500" : w.status === "waiting_human" ? "bg-amber-500" : "bg-accent-500";
+  return (
+    <div className="min-w-28">
+      <div className="flex items-center gap-2">
+        <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${w.ref} progress`}><div className={cn("h-full rounded-full transition-all", tone)} style={{ width: `${pct}%` }} /></div>
+        <span className="tnum text-xs text-slate-500">{w.progress.done}/{w.progress.total}</span>
+      </div>
+      {w.status !== "completed" && w.current_step && <div className="mt-0.5 text-[11px] text-slate-400">{titleCase(w.current_step)}</div>}
+    </div>
+  );
+}
 
 function List() {
-  const initial = useSearchParams().get("status") || "";
-  const [status, setStatus] = useState(initial);
+  const params = useSearchParams();
+  const router = useRouter();
+  const [status, setStatus] = useState(params.get("status") || "");
+  const [fn, setFn] = useState(params.get("function") || "");
+  const [range, setRange] = useState("");
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
-  const params = new URLSearchParams({ page, page_size: 15 });
-  if (status) params.set("status", status);
-  if (query) params.set("q", query);
-  const state = useApi(`/workflows?${params}`, { interval: 5000 });
+  useEffect(() => { const t = setTimeout(() => { setQuery(q.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
+
+  const fns = useApi("/functions");
+  const fnOptions = [{ value: "", label: "All functions" }, ...((fns.data || []).map((f) => ({ value: f.key, label: f.name })))];
+  // The API has no date filter, so a date range loads the newest 100 and filters them here.
+  const byDate = Boolean(range);
+  const qs = new URLSearchParams({ page: byDate ? 1 : page, page_size: byDate ? 100 : 15 });
+  if (status) qs.set("status", status);
+  if (fn) qs.set("function", fn);
+  if (query) qs.set("q", query);
+  const state = useApi(`/workflows?${qs}`, { interval: 5000 });
+  const filtered = useMemo(() => (state.data ? state.data.items.filter((w) => inDateRange(w.created_at, range)) : []), [state.data, range]);
+  const anyFilter = status || fn || range || query;
+  const reset = () => { setStatus(""); setFn(""); setRange(""); setQ(""); setQuery(""); setPage(1); };
+
+  const columns = [
+    { key: "title", header: "Workflow", sort: (w) => w.title.toLowerCase(), render: (w) => (
+      <Link href={`/workflows/${w.id}`} className="group block min-w-52" onClick={(e) => e.stopPropagation()}>
+        <span className="font-mono text-[11px] text-slate-400">{w.ref}</span>{w.is_demo && <Badge tone="blue" className="ml-1.5">demo</Badge>}
+        <div className="font-medium text-slate-900 group-hover:text-accent-700">{w.title}</div>
+        <div className="text-[11px] text-slate-400">{titleCase(w.function_key)}</div>
+      </Link>) },
+    { key: "status", header: "Status", sort: (w) => w.status, render: (w) => <div className="flex flex-wrap items-center gap-1"><StatusBadge status={w.status} />{w.pending_approvals > 0 && <Badge tone="amber">{w.pending_approvals} pending</Badge>}</div> },
+    { key: "progress", header: "Progress", sort: (w) => progressPct(w.progress), render: (w) => <ProgressCell w={w} /> },
+    { key: "amount", header: "Amount", align: "right", sort: (w) => w.amount ?? -1, render: (w) => inr(w.amount) },
+    { key: "requester", header: "Requester", sort: (w) => w.requester || "", render: (w) => <span className="text-slate-600">{w.requester || "—"}</span> },
+    { key: "created_at", header: "Started", sort: (w) => w.created_at, render: (w) => <div className="whitespace-nowrap text-xs text-slate-500">{relTime(w.created_at)}<div className="text-[11px] text-slate-400">{w.completed_at ? `took ${elapsed(w.started_at || w.created_at, w.completed_at)}` : w.status === "failed" ? "stopped" : "in flight"}</div></div> },
+  ];
+
   return (
     <>
       <PageHeader title="Workflows" subtitle="Every function execution, with its full state, decisions and audit trail." actions={<Button variant="primary" href="/functions/procurement">New request</Button>} />
+      <FilterBar>
+        <SearchInput className="w-full sm:w-64" value={q} onChange={setQ} placeholder="Search title or WF-1042" label="Search workflows" />
+        <Select label="Function" value={fn} onChange={(v) => { setFn(v); setPage(1); }} options={fnOptions} className="!w-auto" />
+        <Select label="Date range" value={range} onChange={(v) => { setRange(v); setPage(1); }} options={DATE_RANGES.map((r) => ({ value: r.value, label: r.label }))} className="!w-auto" />
+        {anyFilter && <Button size="sm" variant="ghost" onClick={reset}>Clear filters</Button>}
+      </FilterBar>
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 p-3">
-          <Segmented label="Status" value={status} onChange={(k) => { setStatus(k); setPage(1); }} options={FILTERS} />
-          <form onSubmit={(e) => { e.preventDefault(); setQuery(q); setPage(1); }} className="flex gap-2"><SearchInput className="w-56" value={q} onChange={setQ} placeholder="Search title or WF-1042" label="Search workflows" /><Button size="sm" type="submit">Search</Button></form>
+        <div className="overflow-x-auto border-b border-slate-100 p-3">
+          <Segmented label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={STATUSES.map(([key, label]) => ({ key, label }))} />
         </div>
-        <Async state={state} skeletonRows={8} empty={Object.assign((d) => !d.items.length, { element: <EmptyState title="No workflows match" hint="Adjust the filters or start a new procurement request." action={<Button size="sm" variant="primary" href="/functions/procurement">Start procurement</Button>} /> })}>
-          {(d) => (
+        <Async state={state} skeletonRows={8}>
+          {() => (
             <>
-              <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm">
-                <thead className="bg-slate-50"><tr>{["Workflow", "Status", "Progress", "Amount", "Requester", "Started"].map((h) => <th key={h} className={thCls}>{h}</th>)}</tr></thead>
-                <tbody className="divide-y divide-slate-100">{d.items.map((w) => (
-                  <tr key={w.id} className="transition-colors hover:bg-slate-50/70">
-                    <td className="px-4 py-2.5"><Link href={`/workflows/${w.id}`} className="block"><span className="font-mono text-[11px] text-slate-400">{w.ref}</span>{w.is_demo && <Badge tone="blue" className="ml-1.5">demo</Badge>}<div className="font-medium text-slate-900">{w.title}</div></Link></td>
-                    <td className="px-3 py-2.5"><StatusBadge status={w.status} />{w.pending_approvals > 0 && <Badge tone="amber" className="ml-1">{w.pending_approvals} pending</Badge>}</td>
-                    <td className="px-3 py-2.5"><div className="flex items-center gap-2"><ProgressBar className="w-20" label="Workflow progress" tone={w.status === "failed" ? "red" : w.status === "completed" ? "green" : "blue"} value={(w.progress.done / w.progress.total) * 100} /><span className="tnum text-xs text-slate-500">{w.progress.done}/{w.progress.total}</span></div><div className="mt-0.5 text-[11px] text-slate-400">{w.status !== "completed" && w.current_step ? titleCase(w.current_step) : ""}</div></td>
-                    <td className="tnum px-3 py-2.5">{inr(w.amount)}</td><td className="px-3 py-2.5 text-slate-600">{w.requester}</td><td className="px-3 py-2.5 text-xs text-slate-500">{relTime(w.created_at)}</td>
-                  </tr>))}</tbody></table></div>
-              <Pager page={d.page} pages={d.pages} total={d.total} onPage={setPage} />
+              <DataTable columns={columns} rows={filtered} onRowClick={(w) => { router.push(`/workflows/${w.id}`); }}
+                empty={<EmptyState title="No workflows match" hint={anyFilter ? "Try a wider date range or clear the filters." : "Start a new procurement request to see it here."}
+                  action={anyFilter ? <Button size="sm" onClick={reset}>Clear filters</Button> : <Button size="sm" variant="primary" href="/functions/procurement">Start procurement</Button>} />} />
+              {byDate
+                ? <div className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">Showing {filtered.length} of the latest {state.data.items.length} matching workflows in this date range.</div>
+                : <Pager page={state.data.page} pages={state.data.pages} total={state.data.total} onPage={setPage} />}
             </>
           )}
         </Async>

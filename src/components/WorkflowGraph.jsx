@@ -1,15 +1,16 @@
 "use client";
+import { Check, Circle, Minus, RotateCw, UserRound, X } from "lucide-react";
 import { cn } from "@/components/ui";
 import { duration, fmtTime } from "@/lib/format";
 
 const ICON = {
-  pending: ["border-2 border-slate-300 bg-white text-slate-300", "○"],
-  running: ["bg-accent-500 text-white ff-running", "◌"],
-  completed: ["bg-emerald-500 text-white", "✓"],
-  failed: ["bg-red-500 text-white", "✕"],
-  waiting_human: ["bg-forge-500 text-white ff-waiting", "!"],
-  resolved: ["bg-violet-500 text-white", "↻"],
-  skipped: ["border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400", "–"],
+  pending: ["border-2 border-slate-300 bg-white text-slate-300", <Circle key="p" className="size-2.5" />],
+  running: ["bg-accent-500 text-white ff-running", null],
+  completed: ["bg-emerald-500 text-white", <Check key="c" className="size-4" strokeWidth={3} />],
+  failed: ["bg-red-500 text-white", <X key="f" className="size-4" strokeWidth={3} />],
+  waiting_human: ["bg-forge-500 text-white ff-waiting", <UserRound key="w" className="size-3.5" />],
+  resolved: ["bg-violet-500 text-white", <RotateCw key="r" className="size-3.5" />],
+  skipped: ["border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400", <Minus key="s" className="size-3" />],
 };
 const RING = {
   running: "border-accent-500 bg-accent-50/50", waiting_human: "border-forge-500 bg-orange-50/60", failed: "border-red-300 bg-red-50/50",

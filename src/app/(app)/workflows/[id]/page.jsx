@@ -5,7 +5,10 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useAuth } from "@/components/AuthProvider";
+import { CircleAlert, CircleCheck, Clock, Layers, ShieldAlert, UserRound } from "lucide-react";
 import { Async, Badge, Button, Card, CardHeader, EmptyState, ErrorState, Json, Kv, PageHeader, StatusBadge, Tabs, cn } from "@/components/ui";
+import { ConfirmDialog, useToast } from "@/components/overlay";
+import { elapsed, progressPct } from "@/lib/ops";
 import WorkflowGraph from "@/components/WorkflowGraph";
 import ApprovalPanel from "@/components/ApprovalPanel";
 import AuditTimeline, { humanAction } from "@/components/AuditTimeline";
@@ -79,7 +82,7 @@ function Overview({ wf }) {
       <div><h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Plan · what FlowForge intended to do</h3>
         <ol className="space-y-1.5">{wf.plan.map((p, i) => {
           const s = wf.steps.find((x) => x.key === p.step);
-          return <li key={p.step} className="flex gap-2 text-sm"><span className="tnum w-5 text-right text-xs text-slate-400">{i + 1}</span><span className={cn("flex-1", s?.status === "pending" ? "text-slate-500" : "text-slate-800")}>{p.intent}</span>{s && <StatusBadge status={s.status} />}</li>;
+          return <li key={p.step} className="flex gap-2 text-sm"><span className="tnum w-5 text-right text-xs text-slate-400">{i + 1}</span><span className={cn("flex-1", s?.status === "pending" ? "text-slate-500" : "text-slate-800")}>{p.intent}</span>{s && <span className="shrink-0 self-start"><StatusBadge status={s.status} /></span>}</li>;
         })}</ol></div>
     </div>
   );
@@ -112,6 +115,8 @@ export default function WorkflowPage() {
   const [tab, setTab] = useState("overview");
   const [acting, setActing] = useState(null);
   const [actionError, setActionError] = useState(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const toast = useToast();
 
   const autoStep = useMemo(() => {
     if (!wf) return null;
@@ -121,7 +126,7 @@ export default function WorkflowPage() {
 
   async function act(kind) {
     setActing(kind); setActionError(null);
-    try { await api(`/workflows/${id}/${kind}`, { method: "POST" }); await state.reload(); } catch (e) { setActionError(e.message); } finally { setActing(null); }
+    try { await api(`/workflows/${id}/${kind}`, { method: "POST" }); await state.reload(); toast.success(kind === "retry" ? "Retrying from the failed step." : "Workflow cancelled."); } catch (e) { setActionError(e.message); toast.error(e.message); } finally { setActing(null); }
   }
 
   if (!wf) return <Card><Async state={state} skeletonRows={8}>{() => null}</Async></Card>;
@@ -140,7 +145,7 @@ export default function WorkflowPage() {
 
   return (
     <>
-      <div className="mb-3 text-xs text-slate-500"><Link href="/workflows" className="hover:text-slate-800">Workflows</Link> / {wf.ref}</div>
+      <nav aria-label="Breadcrumb" className="mb-3 text-xs text-slate-500"><Link href="/workflows" className="hover:text-slate-800">Workflows</Link> / {wf.ref}</nav>
       <PageHeader
         title={wf.title}
         eyebrow={`${wf.ref} · ${titleCase(wf.function_key)}${wf.is_demo ? " · Demo" : ""}`}
@@ -148,9 +153,25 @@ export default function WorkflowPage() {
         actions={<>
           <StatusBadge status={wf.status} />
           {wf.status === "failed" && can("workflows:operate") && <Button variant="primary" size="sm" loading={acting === "retry"} onClick={() => act("retry")}>Retry from failed step</Button>}
-          {ACTIVE.includes(wf.status) && can("workflows:operate") && <Button size="sm" variant="danger" loading={acting === "cancel"} onClick={() => { if (confirm("Cancel this workflow? Pending steps will be skipped.")) act("cancel"); }}>Cancel</Button>}
+          {ACTIVE.includes(wf.status) && can("workflows:operate") && <Button size="sm" variant="danger" loading={acting === "cancel"} onClick={() => setConfirmCancel(true)}>Cancel</Button>}
         </>}
       />
+      <ConfirmDialog open={confirmCancel} onClose={() => setConfirmCancel(false)} tone="danger" title="Cancel this workflow?" message="Pending steps will be skipped. Work already done stays in the audit trail." confirmLabel="Cancel workflow" onConfirm={() => act("cancel")} />
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {[
+          [Layers, "Progress", `${progressPct(wf.progress)}%`, `${wf.progress.done} of ${wf.progress.total} steps`],
+          [Clock, wf.completed_at ? "Took" : "Running for", elapsed(wf.started_at || wf.created_at, wf.completed_at), wf.completed_at ? "start to finish" : "so far"],
+          [UserRound, "Awaiting", String(pendingApprovals.length), pendingApprovals.length ? `${pendingApprovals[0].assigned_role} decision` : "no approvals pending"],
+          [ShieldAlert, "Exceptions", String(exceptions.length), `${exceptions.filter((e) => !["auto_resolved", "resolved_by_human"].includes(e.status)).length} unresolved`],
+          [wf.status === "failed" ? CircleAlert : CircleCheck, "Amount", wf.amount != null ? inr(wf.amount) : "—", wf.purchase_order ? wf.purchase_order.po_number : "not ordered yet"],
+        ].map(([Icon, label, value, hint]) => (
+          <div key={label} className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.04)]">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-500"><Icon className="size-3.5" aria-hidden />{label}</div>
+            <div className="tnum mt-0.5 text-lg font-semibold text-slate-900">{value}</div>
+            <div className="truncate text-xs text-slate-500">{hint}</div>
+          </div>
+        ))}
+      </div>
       {actionError && <div role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</div>}
       {state.error && <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Live updates interrupted: {state.error.message} <button className="underline" onClick={state.reload}>Retry</button></div>}
       {wf.status === "failed" && <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800"><b>Workflow failed.</b> {wf.error} <span className="text-red-700/80">Its state is saved — an operator can retry from the failed step{can("workflows:operate") ? "." : " (manager or admin)."}</span></div>}
@@ -169,7 +190,7 @@ export default function WorkflowPage() {
           {pendingApprovals.map((a) => <ApprovalPanel key={a.id} approval={a} onDone={state.reload} />)}</div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,420px)_1fr]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
         <Card>
           <CardHeader title="Workflow" subtitle={`${wf.progress.done}/${wf.progress.total} steps done · click a node to inspect`} />
           <div className="p-4"><WorkflowGraph steps={wf.steps} exceptions={exceptions} approvals={wf.approvals} selectedId={selected?.id} onSelect={setPicked} /></div>

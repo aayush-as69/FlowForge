@@ -147,6 +147,7 @@ test("builder home lists workflows with versions and lets an admin create from a
   render(h(AuthProvider, null, h(BuilderHome)));
   await waitFor(() => assert.ok(screen.getByText(/v1 archived/)));
   assert.ok(screen.getByText("published · v2"));
+  fireEvent.click(screen.getByText("New workflow")); // creation lives in a dialog
   fireEvent.change(screen.getByPlaceholderText(/Travel expense/), { target: { value: "My flow" } });
   fireEvent.change(screen.getByDisplayValue("Blank workflow"), { target: { value: "expense-approval" } });
   fireEvent.click(screen.getByText("Create draft"));
@@ -186,6 +187,7 @@ test("editor shows every validation problem when publishing fails", async () => 
   render(h(AuthProvider, null, h(BuilderEditor)));
   await waitFor(() => screen.getByText("Publish"));
   fireEvent.click(screen.getByText("Publish"));
+  fireEvent.click(screen.getByText("Publish version")); // confirm dialog
   await waitFor(() => assert.ok(screen.getByText(/small: expected blocked, got auto/)));
 });
 

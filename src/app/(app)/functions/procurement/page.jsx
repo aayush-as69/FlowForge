@@ -4,8 +4,12 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useAuth } from "@/components/AuthProvider";
-import { Async, Badge, Button, Card, CardHeader, Field, PageHeader, Tabs, cn, inputCls } from "@/components/ui";
-import { inr } from "@/lib/format";
+import Link from "next/link";
+import { Play } from "lucide-react";
+import { Async, Badge, Button, Card, CardHeader, EmptyState, Field, PageHeader, StatusBadge, Tabs, cn, inputCls } from "@/components/ui";
+import { useToast } from "@/components/overlay";
+import { inr, relTime } from "@/lib/format";
+import { validateProcurementForm } from "@/lib/ops";
 
 const CATEGORIES = ["laptop", "monitor", "peripherals", "furniture", "software", "networking", "server"];
 const EXAMPLE = "I need a laptop for a new employee joining next Monday. Budget is ₹1,00,000.";
@@ -83,25 +87,31 @@ export default function Procurement() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [demoBusy, setDemoBusy] = useState(null);
+  const [touched, setTouched] = useState(false);
+  const toast = useToast();
   const demo = can("demo:run");
+  const formErrors = validateProcurementForm(form);
+  const recent = useApi(can("workflows:read") ? "/workflows?function=procurement&page_size=5" : null);
   const scenarios = useApi(demo ? "/functions/procurement/scenarios" : null);
   const writable = can("requests:create");
 
   async function understand() {
+    if (tab === "form" && Object.keys(formErrors).length) { setTouched(true); setError("Fix the highlighted fields first."); return; }
+    if ((tab === "text" || tab === "api") && !text.trim()) { setError("Describe what you need first."); return; }
     setBusy(true); setError(null); setReq(null);
     let body;
     if (tab === "text" || tab === "api") body = { source: tab, text };
     else if (tab === "email") body = { source: "email", text: `Subject: ${email.subject}\nFrom: ${email.from}\n\n${email.body}` };
     else body = { source: "web_form", fields: { ...form, quantity: form.quantity ? Number(form.quantity) : null, budget: form.budget !== "" ? Number(form.budget) : null, requirements: form.requirements || null, required_date_text: form.required_date_text || null } };
-    try { setReq(await api("/requests", { method: "POST", body })); }
-    catch (e) { setError(e.errors?.length ? e.errors.map((x) => `${x.field}: ${x.message}`).join("; ") : e.message); }
+    try { setReq(await api("/requests", { method: "POST", body })); toast.success("Request understood — review it below."); }
+    catch (e) { const m = e.errors?.length ? e.errors.map((x) => `${x.field}: ${x.message}`).join("; ") : e.message; setError(m); toast.error(m); }
     finally { setBusy(false); }
   }
 
   async function runDemo(key) {
     setDemoBusy(key); setError(null);
     try { const r = await api("/functions/procurement/demo", { method: "POST", body: { scenario: key } }); router.push(`/workflows/${r.workflow_id}`); }
-    catch (e) { setError(e.message); setDemoBusy(null); }
+    catch (e) { setError(e.message); toast.error(e.message); setDemoBusy(null); }
   }
 
   const curl = `curl -X POST $FLOWFORGE_URL/api/requests \\\n  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \\\n  -d '${JSON.stringify({ source: "api", text }).replace(/'/g, "'\\''")}'`;
@@ -111,23 +121,24 @@ export default function Procurement() {
       <PageHeader eyebrow="Business function" title="Procurement" subtitle="Submit a request in any form. FlowForge understands it, validates policy, evaluates vendors, decides, executes and verifies — asking a human only when judgment is needed."
         actions={demo && <Button variant="primary" loading={demoBusy === "laptop_primary"} onClick={() => runDemo("laptop_primary")}>▶ Run the primary demo</Button>} />
       {error && <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-      <div className={cn("grid gap-4", demo && "xl:grid-cols-[1fr_380px]")}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-4">
           <Card>
-            <CardHeader title="1 · Ingest" subtitle="Web form, free text, email-style or API" />
+            <CardHeader title="1 · Ingest" subtitle="Web form, free text, email-style or API" action={<Badge tone="blue">Step 1 of 2</Badge>} />
             {!writable ? <div className="p-4 text-sm text-slate-600">Your role ({"read-only"}) cannot submit requests. Switch to a requester, approver, manager or admin account.</div> : (
               <>
                 <Tabs value={tab} onChange={setTab} tabs={[{ key: "text", label: "Text" }, { key: "email", label: "Email" }, { key: "form", label: "Web form" }, { key: "api", label: "API" }]} />
                 <div className="space-y-3 p-4">
-                  {tab === "text" && <Field label="Describe what you need"><textarea className={cn(inputCls, "h-28 py-2")} value={text} onChange={(e) => setText(e.target.value)} /></Field>}
+                  {tab === "text" && <><p className="text-xs text-slate-500">Plain words are fine — item, quantity, budget and date are picked out for you to confirm.</p><Field label="Describe what you need"><textarea className={cn(inputCls, "h-28 py-2")} value={text} onChange={(e) => setText(e.target.value)} /></Field>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">Try:{["5 wireless keyboard and mouse sets for the design team, budget ₹20,000", EXAMPLE, "Two 27-inch monitors by 15 Dec, ₹45,000"].map((x) => <button key={x} type="button" onClick={() => setText(x)} className="max-w-full truncate rounded-full bg-slate-100 px-2.5 py-1 text-slate-600 hover:bg-slate-200">{x}</button>)}</div></>}
                   {tab === "email" && <div className="space-y-2"><Field label="From"><input className={inputCls} value={email.from} onChange={(e) => setEmail({ ...email, from: e.target.value })} /></Field><Field label="Subject"><input className={inputCls} value={email.subject} onChange={(e) => setEmail({ ...email, subject: e.target.value })} /></Field><Field label="Message"><textarea className={cn(inputCls, "h-28 py-2")} value={email.body} onChange={(e) => setEmail({ ...email, body: e.target.value })} /></Field></div>}
                   {tab === "form" && (
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <Field label="Item"><input className={inputCls} value={form.item} onChange={(e) => setForm({ ...form, item: e.target.value })} /></Field>
+                      <Field label="Item" error={touched && formErrors.item}><input className={cn(inputCls, touched && formErrors.item && "border-red-400")} aria-invalid={Boolean(touched && formErrors.item)} value={form.item} onChange={(e) => setForm({ ...form, item: e.target.value })} /></Field>
                       <Field label="Purpose"><input className={inputCls} value={form.purpose} onChange={(e) => setForm({ ...form, purpose: e.target.value })} /></Field>
-                      <Field label="Quantity"><input className={inputCls} type="number" min="1" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></Field>
+                      <Field label="Quantity" error={touched && formErrors.quantity}><input className={cn(inputCls, touched && formErrors.quantity && "border-red-400")} aria-invalid={Boolean(touched && formErrors.quantity)} type="number" min="1" max="1000" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} /></Field>
                       <Field label="Required date" hint="e.g. next Monday, 12 Dec, in 5 days"><input className={inputCls} value={form.required_date_text} onChange={(e) => setForm({ ...form, required_date_text: e.target.value })} /></Field>
-                      <Field label="Budget (INR)"><input className={inputCls} type="number" min="0" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} /></Field>
+                      <Field label={`Budget (INR)${form.budget !== "" && !formErrors.budget ? ` — ${inr(Number(form.budget))}` : ""}`} error={touched && formErrors.budget}><input className={cn(inputCls, touched && formErrors.budget && "border-red-400")} aria-invalid={Boolean(touched && formErrors.budget)} type="number" min="0" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} /></Field>
                       <Field label="Additional requirements"><input className={inputCls} value={form.requirements} onChange={(e) => setForm({ ...form, requirements: e.target.value })} /></Field>
                     </div>
                   )}
@@ -146,24 +157,37 @@ export default function Procurement() {
           </Card>
           {req && <Review key={req.id} req={req} onExecuted={(id) => router.push(`/workflows/${id}`)} />}
         </div>
-        {demo && <Card className="h-fit">
-          <CardHeader title="Guided demo scenarios" subtitle="Each runs the real workflow engine end to end" />
-          <Async state={scenarios} skeletonRows={4}>
-            {(list) => (
-              <ul className="divide-y divide-slate-100">
-                {list.map((s, i) => (
-                  <li key={s.key} className="p-4">
-                    <div className="flex items-start justify-between gap-2"><div className="text-sm font-medium text-slate-900">{s.label}</div>{i === 0 && <Badge tone="blue">Primary</Badge>}</div>
-                    <p className="mt-1 text-xs italic text-slate-500">“{s.text}”</p>
-                    <div className="mt-2 flex flex-wrap gap-1">{s.shows.map((x) => <Badge key={x}>{x}</Badge>)}</div>
-                    <Button className="mt-3" size="sm" variant={i === 0 ? "primary" : "secondary"} disabled={!writable} loading={demoBusy === s.key} onClick={() => runDemo(s.key)}>▶ Run scenario</Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Async>
-          <div className="border-t border-slate-100 p-4 text-xs text-slate-500">Approvals need a <b>manager</b> or <b>approver</b> account. Sign in as one in another browser window to decide while the demo is paused — or as <b>admin</b> to do everything.</div>
-        </Card>}
+        <div className="space-y-4">
+          {demo && <Card className="h-fit">
+            <CardHeader title="Guided demo scenarios" subtitle="Pick one — each runs the real workflow engine end to end" />
+            <Async state={scenarios} skeletonRows={4}>
+              {(list) => (
+                <ul className="divide-y divide-slate-100">
+                  {list.map((s, i) => (
+                    <li key={s.key} className="p-4">
+                      <div className="flex items-start justify-between gap-2"><div className="text-sm font-medium text-slate-900">{s.label}</div>{i === 0 && <Badge tone="blue">Primary</Badge>}</div>
+                      <p className="mt-1 text-xs italic text-slate-500">“{s.text}”</p>
+                      <div className="mt-2 flex flex-wrap gap-1">{s.shows.map((x) => <Badge key={x}>{x}</Badge>)}</div>
+                      <Button className="mt-3" size="sm" variant={i === 0 ? "primary" : "secondary"} disabled={!writable} loading={demoBusy === s.key} onClick={() => runDemo(s.key)}><Play className="size-3" aria-hidden /> Run scenario</Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Async>
+            <div className="border-t border-slate-100 p-4 text-xs text-slate-500">Approvals need a <b>manager</b> or <b>approver</b> account. Sign in as one in another browser window to decide while the demo is paused — or as <b>admin</b> to do everything.</div>
+          </Card>}
+          {can("workflows:read") && !recent.error && (
+            <Card className="h-fit">
+              <CardHeader title="Recent requests" action={<Link href="/workflows?function=procurement" className="text-xs font-medium text-accent-700 hover:underline">View all</Link>} />
+              {recent.loading && !recent.data ? <div className="space-y-2 p-4"><div className="ff-skeleton h-9 rounded" /><div className="ff-skeleton h-9 rounded" /></div>
+                : !recent.data?.items.length ? <EmptyState title="No requests yet" hint="Submit one on the left and it will show up here." />
+                : <ul className="divide-y divide-slate-100">{recent.data.items.map((w) => (
+                  <li key={w.id}><Link href={`/workflows/${w.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-slate-50">
+                    <span className="min-w-0"><span className="block truncate font-medium text-slate-900">{w.title}</span><span className="block text-[11px] text-slate-400"><span className="font-mono">{w.ref}</span> · {relTime(w.created_at)}</span></span>
+                    <StatusBadge status={w.status} /></Link></li>))}</ul>}
+            </Card>
+          )}
+        </div>
       </div>
     </>
   );

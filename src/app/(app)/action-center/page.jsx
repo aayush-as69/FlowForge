@@ -1,120 +1,186 @@
 "use client";
-import { CircleCheckBig, Inbox, OctagonX, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
+import { AlertTriangle, ArrowRight, CircleX, Clock, FilterX, ShieldCheck, UserRoundX } from "lucide-react";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import { ageLabel, filterItems } from "@/lib/action-center";
-import { Async, Badge, Button, Card, EmptyState, PageHeader, SEVERITY_BAR, SearchInput, Stat, Tabs, cn, useToast } from "@/components/ui";
+import { ageLabel, applyFilters, bulkEligible, itemKey, priorityOf } from "@/lib/action-center";
+import { Async, Badge, Button, Card, EmptyState, FilterBar, PageHeader, SearchInput, Select, Stat, Tabs, cn } from "@/components/ui";
+import { ConfirmDialog, useToast } from "@/components/overlay";
+import { CheckBox, PriorityBadge, priorityStyle } from "@/components/inbox-ui";
 
 const TYPE = {
-  approval: { label: "Approval", tone: "blue", href: () => "/approvals", action: "Review & decide" },
-  exception: { label: "Exception", tone: "amber", href: (i) => `/workflows/${i.workflow_id}`, action: "Open workflow" },
-  failed_workflow: { label: "Failed", tone: "red", href: (i) => `/workflows/${i.workflow_id}`, action: "Open workflow" },
+  approval: { label: "Approval", tone: "blue", icon: ShieldCheck, href: () => "/approvals", action: "Review & decide" },
+  exception: { label: "Exception", tone: "amber", icon: AlertTriangle, href: (i) => `/workflows/${i.workflow_id}`, action: "Open workflow" },
+  failed_workflow: { label: "Failed", tone: "red", icon: CircleX, href: (i) => `/workflows/${i.workflow_id}`, action: "Open workflow" },
 };
 
-/** How urgent an item looks: overdue or failed first, then escalated, then everything else. */
-const priorityOf = (i) => (i.overdue || i.type === "failed_workflow" ? "high" : i.escalated ? "medium" : "info");
-const PRIORITY_LABEL = { high: "Urgent", medium: "Escalated", info: "Normal" };
-const retriable = (i) => i.type === "failed_workflow" && i.mine;
+const BULK = {
+  approve: { label: "Approve", variant: "success", past: "approved", confirm: "Approve" },
+  reject: { label: "Reject", variant: "danger", past: "rejected", confirm: "Reject", danger: true },
+  retry: { label: "Retry", variant: "secondary", past: "queued for retry", confirm: "Retry" },
+};
 
-function Row({ item, onRetry, busy, selected, onToggle }) {
+function TaskCard({ item, selected, onSelect, onRetry, busy }) {
   const t = TYPE[item.type];
-  const priority = priorityOf(item);
+  const p = priorityOf(item);
+  const style = priorityStyle(p);
+  const selectable = ["approve", "reject", "retry"].some((a) => bulkEligible(item, a));
+  const Icon = t.icon;
   return (
-    <li className={cn("flex flex-wrap items-start gap-3 px-4 py-3.5 transition-colors hover:bg-slate-50/70", SEVERITY_BAR[priority], priority === "high" && "bg-red-50/30")}>
-      {retriable(item) && <input type="checkbox" className="mt-1 size-4 rounded border-slate-300 accent-accent-600" checked={selected} onChange={() => onToggle(item)} aria-label={`Select ${item.title}`} />}
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={t.tone}>{t.label}</Badge>
-          <span className="text-sm font-medium text-slate-900">{item.title}</span>
-          <span className="text-xs text-slate-500">{item.workflow_ref}</span>
-          {item.overdue && <Badge tone="red">Overdue · {ageLabel(item.age_hours)}</Badge>}
-          {!item.overdue && <span className="text-xs text-slate-500">waiting {ageLabel(item.age_hours)}</span>}
-          {item.escalated && <Badge tone="amber">Escalated</Badge>}
+    <li data-priority={p} className={cn("flex flex-wrap items-start gap-3 border-l-4 px-4 py-3.5 transition-colors hover:bg-slate-50/70", style.stripe, style.bg, selected && "bg-accent-50/60")}>
+      <div className="flex w-5 shrink-0 justify-center pt-1">
+        {selectable ? <CheckBox checked={selected} onChange={(v) => onSelect(item, v)} label={`Select ${item.title}`} /> : <span className="size-4" aria-hidden />}
+      </div>
+      <div className="min-w-0 flex-1 basis-60">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Badge tone={t.tone}><Icon className="size-3" aria-hidden />{t.label}</Badge>
+          <PriorityBadge level={p} />
+          <span className="text-sm font-semibold text-slate-900">{item.title}</span>
+          <span className="font-mono text-xs text-slate-500">{item.workflow_ref}</span>
         </div>
         <p className="mt-1 text-sm text-slate-600">{item.summary}</p>
-        {item.blocked_reason && <p className="mt-1 text-xs text-slate-500">You can’t decide this: {item.blocked_reason}</p>}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+          {item.overdue
+            ? <span className="inline-flex items-center gap-1 font-medium text-red-700"><Clock className="size-3.5" aria-hidden />Overdue · {ageLabel(item.age_hours)}</span>
+            : <span className="inline-flex items-center gap-1"><Clock className="size-3.5" aria-hidden />waiting {ageLabel(item.age_hours)}</span>}
+          {item.escalated && <Badge tone="orange">Escalated</Badge>}
+          {item.type === "approval" && <span>Level {item.level} · {item.assigned_role}</span>}
+          {item.type === "approval" && item.risk_level && <span>Risk: <b className="font-medium text-slate-700">{item.risk_level}</b></span>}
+          {item.type === "exception" && item.code && <span className="font-mono">{item.code}</span>}
+          {item.type === "exception" && item.status && <span>{item.status.replace(/_/g, " ")}</span>}
+        </div>
+        {item.blocked_reason && (
+          <p className="mt-1.5 inline-flex items-start gap-1 text-xs text-slate-500"><UserRoundX className="mt-0.5 size-3.5 shrink-0" aria-hidden />You can’t decide this: {item.blocked_reason}</p>
+        )}
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <span className="hidden text-[11px] font-medium uppercase tracking-wide text-slate-400 sm:inline">{PRIORITY_LABEL[priority]}</span>
+      <div className="flex shrink-0 items-center gap-2 pl-8 sm:pl-0">
         {item.type === "failed_workflow" && item.mine && <Button size="sm" loading={busy} onClick={() => onRetry(item)}>Retry</Button>}
-        <Link href={t.href(item)} className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 transition-colors hover:bg-slate-50">{t.action}</Link>
+        <Button size="sm" variant={item.type === "approval" && item.mine ? "primary" : "secondary"} href={t.href(item)}>{t.action}<ArrowRight className="size-3.5" aria-hidden /></Button>
       </div>
     </li>
   );
 }
 
+const TYPE_OPTIONS = [{ value: "", label: "All types" }, { value: "approval", label: "Approvals" }, { value: "exception", label: "Exceptions" }, { value: "failed_workflow", label: "Failed workflows" }];
+const PRIORITY_OPTIONS = [{ value: "", label: "Any priority" }, { value: "urgent", label: "Urgent" }, { value: "high", label: "High" }, { value: "normal", label: "Normal" }, { value: "low", label: "Low" }];
+const STATUS_OPTIONS = [{ value: "", label: "Any status" }, { value: "actionable", label: "Actionable by me" }, { value: "blocked", label: "Blocked for me" }, { value: "overdue", label: "Overdue" }];
+
 export default function ActionCenter() {
   const toast = useToast();
   const [tab, setTab] = useState("mine");
   const [q, setQ] = useState("");
+  const [type, setType] = useState("");
+  const [priority, setPriority] = useState("");
+  const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(null);
-  const [bulk, setBulk] = useState(false);
-  const [selected, setSelected] = useState([]);
-  const [error, setError] = useState(null);
+  const [selected, setSelected] = useState(() => new Set());
+  const [confirm, setConfirm] = useState(null); // bulk action name
+  const closeConfirm = useCallback(() => setConfirm(null), []);
   const state = useApi("/action-center", { interval: 8000 });
+  const c = state.data?.counts;
+  const all = useMemo(() => state.data?.items || [], [state.data]);
+  const items = useMemo(() => applyFilters(all, { tab, q, type, priority, status }), [all, tab, q, type, priority, status]);
+  const filtered = Boolean(q || type || priority || status);
+
+  // selection is intersected with the visible rows below, so stale keys from a refresh are harmless
+  const selectedItems = items.filter((i) => selected.has(itemKey(i)));
+  const selectable = items.filter((i) => ["approve", "reject", "retry"].some((a) => bulkEligible(i, a)));
+  const allSelected = selectable.length > 0 && selectable.every((i) => selected.has(itemKey(i)));
+  const eligibleFor = (a) => selectedItems.filter((i) => bulkEligible(i, a));
+
+  const select = (item, on) => setSelected((s) => { const n = new Set(s); if (on) n.add(itemKey(item)); else n.delete(itemKey(item)); return n; });
+  const selectAll = (on) => setSelected((s) => { const n = new Set(s); selectable.forEach((i) => (on ? n.add(itemKey(i)) : n.delete(itemKey(i)))); return n; });
+  const clearFilters = () => { setQ(""); setType(""); setPriority(""); setStatus(""); };
 
   const retry = async (item) => {
-    setBusy(item.id); setError(null);
-    try { await api(`/workflows/${item.workflow_id}/retry`, { method: "POST" }); await state.reload(); toast(`${item.workflow_ref} was retried.`, { tone: "success" }); }
-    catch (e) { setError(e.message); }
+    setBusy(item.id);
+    try {
+      await api(`/workflows/${item.workflow_id}/retry`, { method: "POST" });
+      toast.success(`Retry started for ${item.workflow_ref}.`);
+      await state.reload();
+    } catch (e) { toast.error(`Could not retry ${item.workflow_ref}: ${e.message}`); }
     finally { setBusy(null); }
   };
-  const retrySelected = async (items) => {
-    setBulk(true); setError(null);
-    let ok = 0;
-    for (const item of items) {
-      try { await api(`/workflows/${item.workflow_id}/retry`, { method: "POST" }); ok += 1; } catch (e) { setError(`${item.workflow_ref}: ${e.message}`); }
-    }
-    setSelected([]); setBulk(false); await state.reload();
-    if (ok) toast(`${ok} workflow${ok === 1 ? "" : "s"} retried.`, { tone: "success" });
-  };
-  const toggle = (item) => setSelected((s) => (s.includes(item.id) ? s.filter((x) => x !== item.id) : [...s, item.id]));
 
-  const c = state.data?.counts;
+  // Runs one request per eligible item with the existing endpoints; reports successes and failures together.
+  async function runBulk(action) {
+    const targets = eligibleFor(action);
+    let ok = 0;
+    const failed = [];
+    for (const it of targets) {
+      try {
+        if (action === "retry") await api(`/workflows/${it.workflow_id}/retry`, { method: "POST" });
+        else await api(`/approvals/${it.id}/decision`, { method: "POST", body: { action, note: `Bulk ${BULK[action].past} from the Action center`, modification: null } });
+        ok += 1;
+      } catch (e) { failed.push(`${it.workflow_ref}: ${e.message}`); }
+    }
+    if (ok) toast.success(`${ok} item${ok === 1 ? "" : "s"} ${BULK[action].past}.`);
+    if (failed.length) toast.error(`${failed.length} failed. ${failed.slice(0, 2).join(" · ")}`);
+    setSelected(new Set());
+    await state.reload();
+  }
+
+  const urgentCount = all.filter((i) => priorityOf(i) === "urgent").length;
+  const confirmTargets = confirm ? eligibleFor(confirm) : [];
+  const skipped = confirm ? selectedItems.length - confirmTargets.length : 0;
+
   return (
     <>
-      <PageHeader title="Action center" subtitle="Everything waiting on a person, in one place: approvals, exceptions that need review and failed automations. Overdue items come first." />
-      {c && (
-        <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat icon={Inbox} label="Needs me" value={c.mine} tone={c.mine ? "blue" : "slate"} />
-          <Stat icon={TriangleAlert} label="Overdue items" value={c.overdue} tone={c.overdue ? "red" : "slate"} />
-          <Stat icon={CircleCheckBig} label="Approvals" value={c.approvals} tone={c.approvals ? "amber" : "slate"} />
-          <Stat icon={OctagonX} label="Failed" value={c.failed} tone={c.failed ? "red" : "slate"} />
+      <PageHeader title="Action center" subtitle="Everything waiting on a person, in one place: approvals, exceptions that need review and failed automations. Urgent and overdue items come first." />
+      {state.data && (
+        <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Stat label="Urgent" value={urgentCount} tone={urgentCount ? "red" : "slate"} hint="overdue or escalated" />
+          <Stat label="Needs me" value={c?.mine ?? 0} tone="blue" hint="I can act on these" />
+          <Stat label="Approvals" value={c?.approvals ?? 0} hint="waiting for a decision" />
+          <Stat label="Exceptions and failures" value={(c?.exceptions ?? 0) + (c?.failed ?? 0)} tone={(c?.failed ?? 0) ? "amber" : "slate"} hint={`${c?.failed ?? 0} failed workflow(s)`} />
         </div>
       )}
-      <Tabs value={tab} onChange={(t) => { setTab(t); setSelected([]); }} tabs={[
+      <Tabs value={tab} onChange={setTab} tabs={[
         { key: "mine", label: "Needs me", count: c?.mine }, { key: "overdue", label: "Overdue", count: c?.overdue },
         { key: "approvals", label: "Approvals", count: c?.approvals }, { key: "exceptions", label: "Exceptions", count: c?.exceptions },
         { key: "failed", label: "Failed", count: c?.failed }, { key: "all", label: "All" },
       ]} />
-      <div className="mt-3 max-w-sm"><SearchInput value={q} onChange={setQ} placeholder="Search title, summary or WF-1042" label="Search action items" /></div>
-      {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
       <div className="mt-4">
+        <FilterBar>
+          <SearchInput value={q} onChange={setQ} placeholder="Search title, summary, workflow, code" label="Search tasks" className="w-full sm:w-72" />
+          <Select label="Filter by type" className="!w-auto" value={type} onChange={setType} options={TYPE_OPTIONS} />
+          <Select label="Filter by priority" className="!w-auto" value={priority} onChange={setPriority} options={PRIORITY_OPTIONS} />
+          <Select label="Filter by status" className="!w-auto" value={status} onChange={setStatus} options={STATUS_OPTIONS} />
+          {filtered && <Button variant="ghost" size="sm" onClick={clearFilters}><FilterX className="size-3.5" aria-hidden />Clear filters</Button>}
+        </FilterBar>
         <Async state={state} skeletonRows={4}>
-          {(d) => {
-            const needle = q.trim().toLowerCase();
-            const items = filterItems(d.items, tab).filter((i) => !needle || [i.title, i.summary, i.workflow_ref].some((x) => String(x || "").toLowerCase().includes(needle)));
-            const picked = items.filter((i) => retriable(i) && selected.includes(i.id));
-            const canBulk = items.some(retriable);
-            return items.length === 0
-              ? <Card><EmptyState icon={<Inbox className="size-4" />} title="All clear" hint={needle ? "No item matches your search." : "Nothing here needs a person right now."} /></Card>
-              : (
-                <Card>
-                  {canBulk && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-4 py-2 text-xs text-slate-600">
-                      <label className="flex items-center gap-2"><input type="checkbox" className="size-4 rounded border-slate-300 accent-accent-600" checked={picked.length > 0 && picked.length === items.filter(retriable).length}
-                        onChange={(e) => setSelected(e.target.checked ? items.filter(retriable).map((i) => i.id) : [])} />Select all failed</label>
-                      <Button size="sm" variant="primary" loading={bulk} disabled={!picked.length} onClick={() => retrySelected(picked)}>Retry {picked.length || ""} selected</Button>
+          {() => (items.length === 0
+            ? <Card><EmptyState title={filtered || all.length ? "No tasks match" : "All clear"}
+                hint={filtered ? "Nothing matches the search and filters. Clear them to see everything in this tab." : all.length ? "Nothing in this tab. Try another tab." : "Nothing here needs a person right now."}
+                action={filtered ? <Button size="sm" onClick={clearFilters}>Clear filters</Button> : undefined} /></Card>
+            : (
+              <Card>
+                <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-2.5">
+                  <CheckBox checked={allSelected} indeterminate={selectedItems.length > 0 && !allSelected} disabled={!selectable.length} onChange={selectAll} label="Select all actionable tasks" />
+                  <span className="text-xs text-slate-600" aria-live="polite">
+                    {selectedItems.length ? <b className="font-semibold text-slate-900">{selectedItems.length} selected</b> : <>{items.length} task{items.length === 1 ? "" : "s"}{selectable.length ? ` · ${selectable.length} can be handled in bulk` : ""}</>}
+                  </span>
+                  {selectedItems.length > 0 && (
+                    <div className="ml-auto flex flex-wrap items-center gap-2">
+                      {["approve", "reject", "retry"].map((a) => {
+                        const n = eligibleFor(a).length;
+                        return <Button key={a} size="sm" variant={BULK[a].variant} disabled={!n} onClick={() => setConfirm(a)}>{BULK[a].label} ({n})</Button>;
+                      })}
+                      <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
                     </div>
                   )}
-                  <ul className="divide-y divide-slate-100">{items.map((i) => <Row key={`${i.type}-${i.id}`} item={i} onRetry={retry} busy={busy === i.id} selected={selected.includes(i.id)} onToggle={toggle} />)}</ul>
-                </Card>
-              );
-          }}
+                </div>
+                <ul className="divide-y divide-slate-100">{items.map((i) => <TaskCard key={itemKey(i)} item={i} selected={selected.has(itemKey(i))} onSelect={select} onRetry={retry} busy={busy === i.id} />)}</ul>
+              </Card>
+            ))}
         </Async>
       </div>
+      <ConfirmDialog open={Boolean(confirm)} onClose={closeConfirm} tone={confirm && BULK[confirm].danger ? "danger" : "primary"}
+        title={confirm ? `${BULK[confirm].label} ${confirmTargets.length} item${confirmTargets.length === 1 ? "" : "s"}?` : ""}
+        confirmLabel={confirm ? `${BULK[confirm].confirm} ${confirmTargets.length}` : "Confirm"}
+        message={confirm ? `${confirmTargets.length} selected item${confirmTargets.length === 1 ? "" : "s"} will be ${BULK[confirm].past}. The decision is recorded in the audit trail with a note that it was a bulk action.${skipped ? ` ${skipped} selected item${skipped === 1 ? " is" : "s are"} not eligible and will be skipped (Level 3 decisions need an individual written justification).` : ""}${confirm === "reject" ? " Rejecting cancels the workflow." : ""}` : ""}
+        onConfirm={() => runBulk(confirm)} />
     </>
   );
 }

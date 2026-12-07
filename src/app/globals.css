@@ -5,8 +5,8 @@
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --color-ink-950: #080d19;
   --color-ink-900: #101828;
-  --color-ink-800: #1a2438;
-  --color-ink-700: #263350;
+  --color-ink-800: #1a2740;
+  --color-ink-700: #1f2d49;
   --color-accent-50: #eff6ff;
   --color-accent-100: #dbeafe;
   --color-accent-500: #3b82f6;
@@ -18,7 +18,7 @@
 
 html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 body { background: #f8fafc; color: #0f172a; font-feature-settings: "cv11", "ss01"; }
-::selection { background: #bfdbfe; }
+::selection { background: #cfdcff; }
 :focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; border-radius: 4px; }
 .tnum { font-variant-numeric: tabular-nums; }
 
@@ -48,11 +48,15 @@ body { background: #f8fafc; color: #0f172a; font-feature-settings: "cv11", "ss01
 .ff-tick { animation: ff-tick .4s ease-out backwards; }
 .ff-wait { animation: ff-wait 2.4s ease-in-out 3.6s 3; }
 
-/* Design-system motion: modals, toasts, page transitions. Short and subtle; disabled by the reduced-motion rule above. */
-@keyframes ff-pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
-@keyframes ff-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes ff-toast { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
-.ff-pop { animation: ff-pop .18s ease-out both; }
-.ff-fade { animation: ff-fade .15s ease-out both; }
-.ff-toast { animation: ff-toast .22s ease-out both; }
-.ff-scroll { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, .4) transparent; }
+/* Overlays, toasts and page transitions. Every motion here is short; the reduced-motion rule above switches them all off. */
+@keyframes ff-overlay { from { opacity: 0; } }
+@keyframes ff-pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+@keyframes ff-toast { from { opacity: 0; transform: translateX(16px); } }
+@keyframes ff-drop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+.ff-overlay { animation: ff-overlay .15s ease-out; }
+.ff-pop { animation: ff-pop .18s ease-out; }
+.ff-toast { animation: ff-toast .22s ease-out; }
+.ff-drop { animation: ff-drop .12s ease-out; transform-origin: top; }
+.ff-lift { transition: box-shadow .18s, transform .18s, border-color .18s; }
+.ff-lift:hover { box-shadow: 0 6px 18px -6px rgba(16, 24, 40, .18); transform: translateY(-1px); border-color: #cbd5e1; }
+button:not(:disabled):active, a[role=button]:active { transform: translateY(.5px); }
