@@ -203,6 +203,19 @@ def test_admin_cannot_decide_their_own_request_but_another_admin_can(db):
     assert db.get(Workflow, wid).status == "completed"
 
 
+def test_admin_can_resolve_exception_review_for_their_own_request(db):
+    admin = client_for("admin")
+    start_primary_demo(admin)
+    approval = pending_approval(admin)
+    assert approval["kind"] == "exception_review"
+
+    response = decide(admin, approval["id"], "approve", "Reviewed and resolved the system fault")
+
+    assert response.status_code == 200, response.text
+    db.expire_all()
+    assert db.get(Approval, approval["id"]).status == "approved"
+
+
 def test_manager_still_cannot_decide_their_own_request(db):
     manager = client_for("manager")
     request_id = manager.post("/api/requests", json={
