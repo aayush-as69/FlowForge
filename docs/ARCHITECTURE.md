@@ -24,14 +24,15 @@ text or form ─► extraction ─► request ─► workflow ─► steps … �
                                           └─ execute → verify → complete   (an exception can interrupt any step)
 ```
 
-Background execution runs on a thread pool (`services/runner.py`) with renewable, database-backed ownership leases, so
-two workers do not run the same workflow, and interrupted workflows resume on start-up.
+A request is claimed for execution with one conditional `UPDATE`, so two clicks or two workers cannot start it twice, and a
+unique index on `workflows.request_id` backs that up. Background execution runs on a thread pool (`services/runner.py`) with
+renewable, database-backed ownership leases, and interrupted workflows resume on start-up.
 
 ## 2. Backend packages (`backend/app`, Python 3.11, FastAPI, SQLAlchemy, Pydantic)
 
 | Package | Responsibility |
 |---|---|
-| `workflows/engine.py` | Reusable engine: steps, states (`pending`, `running`, `completed`, `failed`, `waiting_human`, `resolved`, `skipped`), conditions (skips), persisted context, approvals, completion criteria, rewind, retry, resume. |
+| `workflows/engine.py` | Reusable engine: steps, states (`pending`, `running`, `completed`, `failed`, `waiting_human`, `resolved`, `skipped`), conditions (skips), persisted context, approvals, completion criteria, rewind, retry, resume. Unexpected errors are logged with a reference and shown to users sanitised |
 | `workflows/procurement.py` | The *only* procurement-specific code: step handlers, exception specs, resolvers, the definition |
 | `services/builder.py`, `builder_templates.py` | The Workflow Builder: a published spec becomes a `WorkflowDefinition` at run time, so a function can be pure data |
 | `services/seed.py` | Demo data and the data-defined functions (Expense Approval, IT Access, Invoice Processing) |
@@ -44,7 +45,7 @@ two workers do not run the same workflow, and interrupted workflows resume on st
 | `services/market_benchmark.py` | Deterministic verdict on Olostep evidence |
 | `services/crustdata_*.py` | Lead finding, contact enrichment with a cost preview, hiring ranking |
 | `services/audit.py` | Append-only audit events; each carries the previous event's hash, so tampering is detectable |
-| `services/dashboard.py`, `analytics.py` | Dashboard, observability and estimated cost/savings |
+| `services/dashboard.py`, `analytics.py` | Dashboard, observability and estimated cost/savings, computed in SQL |
 | `api/` | REST handlers: auth, requests, workflows, approvals, action-center, exceptions, analytics, builder, admin |
 | `core/` | Config, database session, security (bcrypt, JWT, RBAC, DB-backed throttles) |
 
@@ -66,7 +67,8 @@ step handler ─► sctx.tool("name", **args) ─► call_tool
 
 | Tool group | Scope | Integration | Notes |
 |---|---|---|---|
-| ERP, accounting, vendors, documents, HR, email | per tool | simulated adapters (email is real SMTP when `SMTP_HOST` is set) | `accounting.release_payment` is destructive and never granted |
+| ERP, accounting, vendors, documents, HR, CRM | per tool | FlowForge-native systems of record in PostgreSQL ([docs/SYSTEMS.md](SYSTEMS.md)) | `accounting.release_payment` is destructive and never granted |
+| `email.send` | `email:send` | Resend over HTTPS, or SMTP; simulated when neither is set | |
 | `market.research_price`, `market.vendor_signals` | `market:read` | `market_intel` (Olostep) | [docs/OLOSTEP.md](OLOSTEP.md) |
 | `crustdata.find_companies`, `crustdata.preview_contact_cost`, `crustdata.rank_by_hiring` | `people_data:read` | `people_data` (Crustdata) | [docs/CRUSTDATA.md](CRUSTDATA.md) |
 | `crustdata.enrich_contacts` | `people_data:contacts` | `people_data` | needs `approved_credits` |
@@ -84,16 +86,18 @@ Without an LLM key, extraction uses a rule-based parser and says so (`extraction
 ## 5. Integrations
 
 Each integration is a row per organisation (`integrations`: status, mode, latency, `calls_total`, `failures_total`) plus an
-adapter class in `ADAPTER_CLASSES`. A key decides `live` or `mock`; without it, adapters are simulated and labelled. Provider
+adapter class in `ADAPTER_CLASSES`. ERP, accounting, CRM, HR, vendor orders and document storage are **native systems of record**
+(`integrations/native.py`) backed by the database and always `live`. Email, market intelligence and company data are live when their
+key is set (`RESEND_API_KEY` or `SMTP_HOST`, `OLOSTEP_API_KEY`, `CRUSTDATA_API_KEY`); without it they are simulated and labelled. Provider
 errors are `IntegrationError` subclasses that the tool layer turns into normal workflow exceptions, so the exception engine
 handles them like any other failure.
 
 ## 6. Data and security
 
-- **PostgreSQL**, schema managed by Alembic (see `database/README.md`). Notable guarantees: unique tool idempotency keys
-  and an append-only, hash-chained audit trail.
-- **Auth**: bcrypt, JWT cookie sessions with a per-user `session_version` (a password reset revokes every earlier session),
-  role-based permissions and DB-backed login throttling.
+- **PostgreSQL**, schema managed by Alembic (see `database/README.md`). Notable guarantees: unique `workflows.request_id`,
+  unique tool idempotency keys, indexes for the dashboard and audit queries, and an append-only, hash-chained audit trail.
+- **Auth**: bcrypt (72-byte limit enforced), JWT cookie sessions with a per-user `session_version` (a password reset revokes every earlier session),
+  role-based permissions, DB-backed login throttling and per-IP and global limits on password reset.
 - **Tenancy**: data is scoped by organisation; credit budgets and integrations are per organisation.
 - **Demo only**: `DEMO_ROLE_SWITCH` and `DEMO_PUBLIC_LOGIN` allow one-click demo sign-in. The backend disables role switching when `APP_ENV=production`.
 
@@ -107,8 +111,8 @@ proxies to FastAPI, and `instrumentation.js` starts and supervises the Python pr
 
 ## 8. Quality gates
 
-CI runs four jobs: frontend (tests, build), backend (ruff and pytest), backend-postgres (migrations and
-Postgres-specific tests) and a container build. Backend tests never call the network; the
+CI runs four jobs: frontend (lint, tests, build), backend (ruff and pytest), backend-postgres (migrations and
+Postgres-specific tests, including an index-usage check) and a container build. Backend tests never call the network; the
 Olostep and Crustdata clients are exercised with fakes and mocked transports.
 
 ## 9. Adding a function

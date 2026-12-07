@@ -1,5 +1,12 @@
 from app.models.entities import (  # noqa: F401
     Approval,
+    CostCenter,
+    Employee,
+    ErpDocument,
+    LedgerEntry,
+    Stakeholder,
+    StoredDocument,
+    VendorConfirmation,
     AuditEvent,
     ApiMetric,
     PasswordResetToken,

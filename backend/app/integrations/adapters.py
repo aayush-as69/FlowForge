@@ -1,6 +1,7 @@
 """Integration layer. Each enterprise system is an adapter behind a small interface.
-The MVP ships realistic simulated adapters; a live adapter only needs to implement the same methods
-and be registered under the same key (see ADAPTER_CLASSES / INTEGRATION_MODE)."""
+ERP, accounting, CRM, HR, document storage and vendor orders are FlowForge-native systems of record backed by the
+database (see ``native.py``); email, market intelligence and company data are live when their provider is configured.
+Another provider only needs to implement the same methods and be registered under the same key (see ADAPTER_CLASSES)."""
 from __future__ import annotations
 
 import hashlib
@@ -11,11 +12,12 @@ from email.message import EmailMessage
 from datetime import timedelta
 from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import utcnow
-from app.integrations import crustdata, olostep
+from app.integrations import crustdata, native, olostep
 from app.integrations.errors import IntegrationError, IntegrationTimeout, IntegrationUnavailable  # noqa: F401 - re-exported
 from app.models import Integration, Vendor
 
@@ -29,67 +31,76 @@ class Adapter:
     key = "base"
     base_latency = 40
 
-    def __init__(self, db: Session | None = None):
+    def __init__(self, db: Session | None = None, org_id: int | None = None):
         self.db = db
+        self._org_id = org_id
+
+    @property
+    def org_id(self) -> int:
+        return native.resolve_org_id(self.db, self._org_id)
 
     def health(self) -> dict:
         return {"ok": True, "latency_ms": self.base_latency + (hash(self.key) % 17)}
 
 
-class ERPAdapter(Adapter):
-    key, base_latency = "erp", 120
+class NativeAdapter(Adapter):
+    """A system of record that lives in FlowForge's database. Its health is a real round trip to that database."""
+
+    def health(self) -> dict:
+        if self.db is None:
+            return super().health()
+        started = time.perf_counter()
+        try:
+            self.db.execute(text("select 1"))
+        except Exception:  # noqa: BLE001 - any failure means the store is not usable right now
+            return {"ok": False, "latency_ms": round((time.perf_counter() - started) * 1000)}
+        return {"ok": True, "latency_ms": max(round((time.perf_counter() - started) * 1000), 1)}
+
+
+class ERPAdapter(NativeAdapter):
+    key = "erp"
 
     def create_purchase_order(self, po: dict, simulate_timeout: bool = False, idempotency_key: str | None = None) -> dict:
-        if simulate_timeout:
+        if simulate_timeout:  # demo fault injection, used to show the exception engine
             raise IntegrationTimeout("ERP did not respond within 5s while posting the purchase order")
-        return {"erp_ref": f"ERP-{po['po_number']}", "status": "posted", "gl_account": "5010-IT-HARDWARE", "idempotency_key": idempotency_key}
+        return native.create_purchase_order(self.db, self.org_id, po, idempotency_key)
 
 
-class AccountingAdapter(Adapter):
-    key, base_latency = "accounting", 90
+class AccountingAdapter(NativeAdapter):
+    key = "accounting"
 
     def check_budget(self, amount: int, cost_center: str) -> dict:
-        remaining = 4_800_000
-        return {"cost_center": cost_center, "available": amount <= remaining, "remaining": remaining - amount}
+        return native.check_budget(self.db, self.org_id, amount, cost_center)
 
-    def reserve_commitment(self, po_number: str, amount: int, idempotency_key: str | None = None) -> dict:
-        return {"accounting_ref": _ref("ACC", po_number, amount), "status": "committed", "amount": amount, "idempotency_key": idempotency_key}
+    def reserve_commitment(self, po_number: str, amount: int, cost_center: str | None = None, idempotency_key: str | None = None) -> dict:
+        return native.reserve_commitment(self.db, self.org_id, po_number, amount, cost_center, idempotency_key)
 
     def match_invoice(self, po_number: str, amount: int, simulate_mismatch: bool = False) -> dict:
-        variance = round(amount * 0.043) if simulate_mismatch else 0
-        return {"invoice_ref": _ref("INV", po_number), "matched": variance == 0, "variance": variance,
-                "po_total": amount, "invoice_total": amount + variance}
+        return native.match_invoice(self.db, self.org_id, po_number, amount, simulate_mismatch)
 
     def release_payment(self, po_number: str, idempotency_key: str | None = None) -> dict:  # destructive: never granted to the agent
         return {"released": True, "idempotency_key": idempotency_key}
 
 
-class HRAdapter(Adapter):
-    key, base_latency = "hr", 70
+class HRAdapter(NativeAdapter):
+    key = "hr"
 
     def verify_new_hire(self, requester: str, purpose: str) -> dict:
-        text = (purpose or "").lower()
-        verified = any(k in text for k in ("new employee", "new hire", "joining", "onboard", "new joiner"))
-        start = utcnow().date()
-        start += timedelta(days=(7 - start.weekday()) % 7 or 7)
-        return {"verified": verified, "record": {"employee": "Pending joiner (HRIS #NH-2291)", "start_date": start.isoformat(),
-                                                  "department": "Engineering", "equipment_status": "none issued"} if verified else None}
+        return native.verify_new_hire(self.db, self.org_id, purpose)
 
 
-class CRMAdapter(Adapter):
-    key, base_latency = "crm", 80
+class CRMAdapter(NativeAdapter):
+    key = "crm"
 
     def get_stakeholder(self, name: str, email: str) -> dict:
-        dept = "Engineering"
-        return {"name": name, "email": email, "department": dept, "cost_center": "CC-ENG-204",
-                "manager": "Meera Iyer", "location": "Bengaluru"}
+        return native.get_stakeholder(self.db, self.org_id, name, email)
 
 
 _RESERVED_TLDS = (".example", ".test", ".invalid", ".localhost")  # RFC 2606: never deliverable
 
 
 def email_is_live() -> bool:
-    return bool(settings.smtp_host)
+    return bool(settings.resend_api_key or settings.smtp_host)
 
 
 def _smtp_connect():
@@ -108,27 +119,56 @@ def _smtp_connect():
     return smtp
 
 
-class EmailAdapter(Adapter):
-    """Simulated by default. With SMTP_HOST set it sends real mail over SMTP (see README, "Real email")."""
-    key, base_latency = "email", 55
+def _resend_request(method: str, path: str, *, json: dict | None = None, headers: dict | None = None):
+    """One HTTPS call to Resend. A module-level seam so tests can substitute the transport."""
+    import httpx
+
+    return httpx.request(method, f"{settings.resend_base_url}{path}", json=json, timeout=settings.resend_timeout,
+                         headers={"Authorization": f"Bearer {settings.resend_api_key}", "User-Agent": "flowforge", **(headers or {})})
+
+
+def _resend_error(resp) -> tuple[str, str]:
+    try:
+        body = resp.json()
+        return str(body.get("name") or ""), str(body.get("message") or resp.text[:200])
+    except Exception:  # noqa: BLE001
+        return "", resp.text[:200]
+
+
+class EmailAdapter(NativeAdapter):
+    """Delivery is real once configured: over HTTPS through Resend (RESEND_API_KEY), else over SMTP (SMTP_HOST).
+    With neither, a send is recorded as simulated. SMTP ports are blocked on some hosts (Render's free tier), which is
+    why the HTTPS path exists."""
+    key = "email"
 
     @property
     def live(self) -> bool:
         return email_is_live()
 
+    @property
+    def via_resend(self) -> bool:
+        return bool(settings.resend_api_key)
+
     def health(self) -> dict:
         if not self.live:
-            return super().health()
+            return Adapter.health(self)
         started = time.perf_counter()
+        ok = False
         try:
-            smtp = _smtp_connect()
-            try:
-                smtp.noop()
-            finally:
-                smtp.close()
-        except Exception:  # noqa: BLE001 - any failure means the mail server is not usable right now
-            return {"ok": False, "latency_ms": round((time.perf_counter() - started) * 1000)}
-        return {"ok": True, "latency_ms": round((time.perf_counter() - started) * 1000)}
+            if self.via_resend:
+                resp = _resend_request("GET", "/domains")
+                # a send-only key is rejected by this endpoint with restricted_api_key, which still proves the key is valid
+                ok = resp.status_code == 200 or (resp.status_code == 401 and _resend_error(resp)[0] == "restricted_api_key")
+            else:
+                smtp = _smtp_connect()
+                try:
+                    smtp.noop()
+                finally:
+                    smtp.close()
+                ok = True
+        except Exception:  # noqa: BLE001 - any failure means the mail provider is not usable right now
+            ok = False
+        return {"ok": ok, "latency_ms": round((time.perf_counter() - started) * 1000)}
 
     def send(self, to: str, subject: str, body: str, idempotency_key: str | None = None) -> dict:
         message_id = _ref("MSG", idempotency_key or to, subject)
@@ -140,10 +180,13 @@ class EmailAdapter(Adapter):
             # demo vendors use reserved .example addresses; sending would only bounce, so say so instead of pretending
             return {"message_id": message_id, "to": to, "subject": subject, "queued": False, "idempotency_key": idempotency_key,
                     "delivery": "skipped", "reason": "reserved example domain; set SMTP_REDIRECT_TO to route demo mail to one inbox"}
+        shown = subject if recipient == to else f"[for {to}] {subject}"
+        if self.via_resend:
+            return self._send_resend(recipient, shown, body, message_id, idempotency_key)
         msg = EmailMessage()
         msg["From"] = settings.smtp_from or settings.smtp_user
         msg["To"] = recipient
-        msg["Subject"] = subject if recipient == to else f"[for {to}] {subject}"
+        msg["Subject"] = shown
         msg["Message-ID"] = f"<{message_id}@flowforge>"  # stable per idempotency key, so a retried send is recognisable
         msg.set_content(body)
         try:
@@ -162,9 +205,31 @@ class EmailAdapter(Adapter):
         return {"message_id": message_id, "to": recipient, "subject": msg["Subject"], "queued": True,
                 "idempotency_key": idempotency_key, "delivery": "smtp"}
 
+    def _send_resend(self, recipient: str, subject: str, body: str, message_id: str, idempotency_key: str | None) -> dict:
+        import httpx
 
-class VendorDBAdapter(Adapter):
-    key, base_latency = "vendor_db", 65
+        sender = settings.resend_from or settings.smtp_from or settings.smtp_user
+        if not sender:
+            raise IntegrationError("RESEND_FROM is not set: Resend needs a sender on a verified domain")
+        payload = {"from": sender, "to": [recipient], "subject": subject, "text": body, "headers": {"X-FlowForge-Message": message_id}}
+        key = (idempotency_key or message_id)[:256]  # a retried send is deduplicated by Resend for 24 hours
+        try:
+            resp = _resend_request("POST", "/emails", json=payload, headers={"Idempotency-Key": key})
+        except httpx.TimeoutException as e:
+            raise IntegrationTimeout(f"Email API timed out: {e}") from e
+        except httpx.HTTPError as e:
+            raise IntegrationUnavailable(f"Email API could not be reached: {e}") from e
+        if resp.status_code in (200, 201):
+            return {"message_id": message_id, "provider_id": resp.json().get("id"), "to": recipient, "subject": subject, "queued": True,
+                    "idempotency_key": idempotency_key, "delivery": "resend"}
+        name, message = _resend_error(resp)
+        if resp.status_code in (429, 500, 502, 503, 504) or name == "concurrent_idempotent_requests":
+            raise IntegrationUnavailable(f"Email API unavailable ({resp.status_code} {name}): {message}")
+        raise IntegrationError(f"Email API rejected the message ({resp.status_code} {name}): {message}")
+
+
+class VendorDBAdapter(NativeAdapter):
+    key = "vendor_db"
 
     def search(self, org_id: int, category: str) -> list[dict]:
         rows = self.db.query(Vendor).filter(Vendor.org_id == org_id).order_by(Vendor.id).all()
@@ -186,16 +251,17 @@ class VendorDBAdapter(Adapter):
 
     def confirm_order(self, po_number: str, vendor_id: int, idempotency_key: str | None = None) -> dict:
         vendor = self.db.get(Vendor, vendor_id)
-        days = vendor.delivery_days if vendor else 5
-        return {"confirmation": _ref("VCF", po_number), "tracking": _ref("TRK", po_number), "eta_days": days, "idempotency_key": idempotency_key,
-                "eta_date": (utcnow().date() + timedelta(days=days)).isoformat()}
+        return native.confirm_vendor_order(self.db, self.org_id, po_number, vendor_id, vendor.delivery_days if vendor else 5, idempotency_key)
 
 
-class DocumentStorageAdapter(Adapter):
-    key, base_latency = "documents", 50
+class DocumentStorageAdapter(NativeAdapter):
+    key = "documents"
 
     def store(self, name: str, content: str, idempotency_key: str | None = None) -> dict:
-        return {"ref": f"doc://flowforge/procurement/{name}#{hashlib.sha1(content.encode()).hexdigest()[:8]}", "bytes": len(content), "idempotency_key": idempotency_key}
+        return native.store_document(self.db, self.org_id, name, content, idempotency_key)
+
+    def read(self, ref: str) -> str | None:
+        return native.read_document(self.db, self.org_id, ref)
 
 
 class MarketIntelAdapter(Adapter):
@@ -407,6 +473,8 @@ class PeopleDataAdapter(Adapter):
         return {**base, "delivery": "crustdata", **out, "credit_ceiling": ceiling}
 
 
+NATIVE_KEYS = frozenset({"erp", "vendor_db", "hr", "crm", "accounting", "documents"})
+
 ADAPTER_CLASSES: dict[str, type[Adapter]] = {
     "erp": ERPAdapter, "accounting": AccountingAdapter, "hr": HRAdapter, "crm": CRMAdapter,
     "email": EmailAdapter, "vendor_db": VendorDBAdapter, "documents": DocumentStorageAdapter,
@@ -426,18 +494,20 @@ def get_adapter(db: Session, key: str, org_id: int | None = None) -> Adapter:
             db.flush()
             raise IntegrationUnavailable(f"{row.name} is disconnected. Reconnect it in Integrations or retry later.")
         row.calls_total += 1
-    return ADAPTER_CLASSES[key](db)
+    return ADAPTER_CLASSES[key](db, org_id)
 
 
 def check_health(db: Session, row: Integration) -> Integration:
-    adapter = ADAPTER_CLASSES[row.key](db)
+    adapter = ADAPTER_CLASSES[row.key](db, row.org_id)
     if row.status == "disconnected":
         row.latency_ms = None
     else:
         info = adapter.health()
         row.latency_ms = info["latency_ms"]
         row.status = "connected" if info["ok"] else "degraded"
-    if row.key == "email":
+    if row.key in NATIVE_KEYS:
+        row.mode = "live"  # a real system of record in the database, not a mock
+    elif row.key == "email":
         row.mode = "live" if email_is_live() else "mock"
     elif row.key == "market_intel":
         row.mode = "live" if olostep.configured() else "mock"

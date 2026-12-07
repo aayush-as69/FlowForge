@@ -89,6 +89,11 @@ class Settings:
         self.smtp_starttls = os.getenv("SMTP_STARTTLS", "1") == "1"
         self.smtp_timeout = float(os.getenv("SMTP_TIMEOUT", "10"))
         self.smtp_redirect_to = os.getenv("SMTP_REDIRECT_TO", "").strip()  # sandbox: deliver everything to one inbox
+        # HTTPS email API (Resend). Used instead of SMTP when set; hosts such as Render's free tier block SMTP ports.
+        self.resend_api_key = os.getenv("RESEND_API_KEY", "").strip()
+        self.resend_from = os.getenv("RESEND_FROM", "").strip()  # a sender on a domain verified in Resend
+        self.resend_timeout = float(os.getenv("RESEND_TIMEOUT", "15"))
+        self.resend_base_url = os.getenv("RESEND_BASE_URL", "https://api.resend.com").rstrip("/")
         # Sign-in extras. The public demo login is OFF unless explicitly enabled: it signs anyone with the URL in as a manager.
         self.demo_public_login = os.getenv("DEMO_PUBLIC_LOGIN", "0").strip() == "1"
         self.demo_public_email = os.getenv("DEMO_PUBLIC_EMAIL", "demo@flowforge.demo").strip().lower()

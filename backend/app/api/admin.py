@@ -98,7 +98,8 @@ def update_vendor(vid: int, body: VendorUpdate, db: Session = Depends(get_db), u
 
 def ser_integration(i: Integration) -> dict:
     live = (i.key == "email" and email_is_live()) or (i.key == "market_intel" and olostep.configured()) or (i.key == "people_data" and crustdata.configured())
-    provider = (f"SMTP ({settings.smtp_host})" if i.key == "email" and live else "Olostep (live web research)" if i.key == "market_intel" and live
+    email_provider = "Resend (HTTPS email API)" if settings.resend_api_key else f"SMTP ({settings.smtp_host})"
+    provider = (email_provider if i.key == "email" and live else "Olostep (live web research)" if i.key == "market_intel" and live
                 else "Crustdata (live company and people data)" if i.key == "people_data" and live else i.provider)
     return {"id": i.id, "key": i.key, "name": i.name, "description": i.description,
             "provider": provider, "mode": "live" if live else i.mode,

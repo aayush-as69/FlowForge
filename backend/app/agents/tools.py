@@ -74,8 +74,8 @@ def _acc_budget(sctx, adapter, amount, cost_center, idempotency_key=None):
 
 
 @tool("accounting.reserve_commitment", "Post a budget commitment", "accounting:write", "accounting")
-def _acc_commit(sctx, adapter, po_number, amount, idempotency_key=None):
-    return adapter.reserve_commitment(po_number, amount, idempotency_key=idempotency_key)
+def _acc_commit(sctx, adapter, po_number, amount, cost_center=None, idempotency_key=None):
+    return adapter.reserve_commitment(po_number, amount, cost_center=cost_center, idempotency_key=idempotency_key)
 
 
 @tool("accounting.match_invoice", "Three-way match invoice against PO", "accounting:read", "accounting")

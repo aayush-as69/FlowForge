@@ -16,7 +16,7 @@ Validation errors return HTTP 422 with an `errors` array.
 | exceptions | `GET /exceptions` · `GET /exceptions/summary` · `GET /exceptions/{id}` | exceptions:read | exception review and resolution |
 | policies | `GET /policies` · `PATCH /policies/{id}` | policies:read / policies:write | validated, versioned and audited |
 | vendors | `GET /vendors` · `PATCH /vendors/{id}` | vendors:read / vendors:write | |
-| integrations | `GET /integrations` · `POST /integrations/{key}/check` · `PATCH /integrations/{key}` | integrations:read / integrations:manage | adapters are simulated, except email (live when `SMTP_HOST` is set) and market_intel (live when `OLOSTEP_API_KEY` is set) |
+| integrations | `GET /integrations` · `POST /integrations/{key}/check` · `PATCH /integrations/{key}` | integrations:read / integrations:manage | erp, vendor_db, hr, crm, accounting and documents are live FlowForge-native systems of record; email is live when `RESEND_API_KEY` or `SMTP_HOST` is set, market_intel when `OLOSTEP_API_KEY` is set, and people_data when `CRUSTDATA_API_KEY` is set |
 | audit | `GET /audit` · `GET /audit/verify` | audit:read | verify recomputes the hash chain; forks from concurrent writers are reported, not failed |
 | dashboard | `GET /dashboard/summary` · `GET /dashboard/observability` | dashboard:read | keep metrics scoped to the authenticated organisation |
 | explainability | `GET /workflows/{id}/explanation` · `GET /workflows/{id}/cost` | workflows:read | explanation is built only from stored facts (no model call); cost is an estimate from the `ROI_*` assumptions |

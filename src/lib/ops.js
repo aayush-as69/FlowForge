@@ -72,7 +72,9 @@ export function groupPolicies(list, { q = "", state = "all" } = {}) {
 // ---- integrations
 export const ENV_HELP = {
   email: { vars: [
-    ["SMTP_HOST", "SMTP server host name. Setting it switches the email adapter to live delivery.", true],
+    ["RESEND_API_KEY", "Resend API key. Sends over HTTPS, which works on hosts that block SMTP ports (such as Render's free tier). Used instead of SMTP when set.", true],
+    ["RESEND_FROM", "Sender on a domain verified in Resend, for example FlowForge <noreply@yourdomain.com>.", false],
+    ["SMTP_HOST", "SMTP server host name. Setting it switches the email adapter to live delivery over SMTP.", true],
     ["SMTP_PORT", "Server port (default 587).", false], ["SMTP_USER", "Login user.", false], ["SMTP_PASSWORD", "Login password.", false],
     ["SMTP_FROM", "From address (defaults to SMTP_USER).", false], ["SMTP_STARTTLS", "1 to upgrade with STARTTLS (default 1).", false],
     ["SMTP_REDIRECT_TO", "Sandbox: deliver every message to this one inbox.", false]] },
@@ -87,6 +89,8 @@ export const ENV_HELP = {
     ["CRUSTDATA_DAILY_CREDITS", "The organisation's rolling 24-hour credit budget (default 100).", false]] },
 };
 export const envHelpFor = (key) => ENV_HELP[key] || null;
+/** A FlowForge-native system of record: live because its data is real, with nothing to configure. */
+export const isNative = (i) => i.mode === "live" && /system of record/i.test(i.provider || "");
 
 /** One display state per integration: live / simulated / degraded / disconnected. */
 export function integrationState(i) {
