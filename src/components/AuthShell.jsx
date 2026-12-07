@@ -6,7 +6,8 @@ const FUNCTIONS = ["Procurement", "Expense Approval", "IT Access", "Invoice Proc
 function Brand({ dark }) {
   return (
     <Link href="/" className="flex items-center gap-2">
-      <span className="grid size-8 place-items-center rounded-md bg-gradient-to-br from-accent-500 to-forge-500 font-bold text-white">F</span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/flowforge-mark.svg" alt="" width={32} height={32} className="size-8 rounded-md" />
       <span className={`text-lg font-semibold ${dark ? "text-white" : "text-slate-900"}`}>FlowForge</span>
     </Link>
   );

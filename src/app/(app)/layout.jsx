@@ -43,7 +43,8 @@ function store(key, value) {
 function Logo({ collapsed }) {
   return (
     <Link href="/" className={cn("flex items-center gap-2.5 px-4 py-4", collapsed && "justify-center px-0")} aria-label="FlowForge home">
-      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-accent-500 to-forge-500 text-sm font-bold text-white shadow-lg shadow-accent-600/20">F</span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/flowforge-mark.svg" alt="" width={32} height={32} className="size-8 shrink-0 rounded-lg shadow-lg shadow-accent-600/20" />
       {!collapsed && <span className="text-[15px] font-semibold tracking-tight text-white">FlowForge</span>}
     </Link>
   );
