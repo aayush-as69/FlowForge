@@ -49,11 +49,13 @@ def can_decide(user, approval: Approval, workflow: Workflow) -> str | None:
     if not role_at_least(user.role, approval.assigned_role):
         return f"This decision requires the '{approval.assigned_role}' role or higher."
     req = workflow.request
-    # Applies to every role, administrators included: nobody approves their own purchase.
-    if req is not None and req.requester_id == user.id:
-        return "Separation of duties: you cannot decide on your own request."
-    if req is None and workflow.created_by == user.id:  # workflows started without a request (custom workflows)
-        return "Separation of duties: you cannot decide on a workflow you started."
+    # Separation of duties protects purchase approvals. Exception reviews resolve system faults
+    # and must remain actionable by the on-call administrator, even when they own the request.
+    if approval.kind != "exception_review":
+        if req is not None and req.requester_id == user.id:
+            return "Separation of duties: you cannot decide on your own request."
+        if req is None and workflow.created_by == user.id:  # custom workflows without a request
+            return "Separation of duties: you cannot decide on a workflow you started."
     return None
 
 
