@@ -203,6 +203,28 @@ def test_admin_cannot_decide_their_own_request_but_another_admin_can(db):
     assert db.get(Workflow, wid).status == "completed"
 
 
+def test_admin_requester_can_review_a_system_fault_on_their_own_request(db):
+    """A disconnected system is an operational fault, not a purchase decision: the demo admin must be able to clear it."""
+    admin = client_for("admin")
+    assert admin.patch("/api/integrations/erp", json={"status": "disconnected"}).status_code == 200
+    request_id = admin.post("/api/requests", json={"text": LAPTOP_REQUEST}).json()["id"]
+    admin.post(f"/api/requests/{request_id}/execute")
+
+    item = next(a for a in admin.get("/api/approvals").json()["items"] if a["kind"] == "exception_review")
+    exc = db.get(WorkflowException, db.get(Approval, item["id"]).exception_id)
+    assert exc.category in approvals.SYSTEM_FAULT_CATEGORIES
+    assert item["can_decide"] is True and not item.get("cannot_decide_reason")
+
+
+def test_admin_requester_still_cannot_decide_a_business_exception_on_their_own_request(db):
+    admin = client_for("admin")
+    start_primary_demo(admin)  # the laptop price anomaly, requested by the admin
+    approval = pending_approval(admin)
+    assert approval["kind"] == "exception_review"
+    assert approval["can_decide"] is False and "Separation of duties" in approval["cannot_decide_reason"]
+    assert decide(admin, approval["id"], "approve").status_code == 403
+
+
 def test_manager_still_cannot_decide_their_own_request(db):
     manager = client_for("manager")
     request_id = manager.post("/api/requests", json={

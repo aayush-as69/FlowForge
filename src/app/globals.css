@@ -83,3 +83,7 @@ body { background: #f8fafc; color: #0f172a; font-feature-settings: "cv11", "ss01
 }
 button:not(:disabled):active { transform: scale(.97); }
 a[role=button]:active { transform: scale(.97); }
+
+/* Sidebar navigation: scrolls when needed, without a visible bar or sideways scroll. */
+.nav-scroll { scrollbar-width: none; -ms-overflow-style: none; overscroll-behavior: contain; }
+.nav-scroll::-webkit-scrollbar { display: none; }

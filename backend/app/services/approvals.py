@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from sqlalchemy import update
+from sqlalchemy.orm import object_session
 
 from app.core.db import utcnow
 from app.core.security import has_permission, role_at_least
@@ -12,6 +13,18 @@ from app.workflows import engine as wf_engine
 from app.workflows.types import ApprovalSpec
 
 ROLE_LADDER = ["approver", "manager", "admin"]
+
+# Exception categories that are faults in FlowForge's own plumbing (a disconnected system, a timeout, a runtime error).
+# Reviewing one of these is operational work, not approving a purchase, so the requester may do it.
+SYSTEM_FAULT_CATEGORIES = frozenset({"integration", "system"})
+
+
+def is_system_fault_review(approval: Approval) -> bool:
+    if approval.kind != "exception_review" or approval.exception_id is None:
+        return False
+    session = object_session(approval)
+    exc = session.get(WorkflowException, approval.exception_id) if session is not None else None
+    return exc is not None and exc.category in SYSTEM_FAULT_CATEGORIES
 
 
 class ApprovalError(Exception):
@@ -48,8 +61,11 @@ def can_decide(user, approval: Approval, workflow: Workflow) -> str | None:
         return f"Your role ({user.role}) cannot decide approvals."
     if not role_at_least(user.role, approval.assigned_role):
         return f"This decision requires the '{approval.assigned_role}' role or higher."
+    if is_system_fault_review(approval):
+        return None
     req = workflow.request
-    # Applies to every role, administrators included: nobody approves their own purchase.
+    # Applies to every role, administrators included: nobody approves their own purchase, or a business exception on it
+    # (price anomaly, budget, policy). Only reviews of system faults are exempt.
     if req is not None and req.requester_id == user.id:
         return "Separation of duties: you cannot decide on your own request."
     if req is None and workflow.created_by == user.id:  # workflows started without a request (custom workflows)

@@ -92,7 +92,7 @@ function Shell({ children }) {
   const mini = collapsed && !open; // the mobile drawer is always full width
 
   const nav = (
-    <nav className="flex-1 space-y-3 overflow-y-auto px-2 py-2" aria-label="Primary">
+    <nav className="nav-scroll flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-2 py-2" aria-label="Primary">
       {GROUPS.map((g) => {
         const items = g.items.filter((n) => !n.perm || can(n.perm));
         if (!items.length) return null;
