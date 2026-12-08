@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from sqlalchemy import update
+from sqlalchemy.orm import object_session
 
 from app.core.db import utcnow
-from app.core.security import has_permission, role_at_least
+from app.core.security import ROLE_RANK, has_permission, role_at_least
 from app.exceptions import engine as exception_engine
-from app.models import Approval, Decision, Vendor, Workflow, WorkflowException, WorkflowStep
+from app.models import Approval, Decision, User, Vendor, Workflow, WorkflowException, WorkflowStep
 from app.services import audit as audit_service
 from app.workflows import engine as wf_engine
 from app.workflows.types import ApprovalSpec
@@ -52,11 +53,34 @@ def can_decide(user, approval: Approval, workflow: Workflow) -> str | None:
     # Separation of duties protects purchase approvals. Exception reviews resolve system faults
     # and must remain actionable by the on-call administrator, even when they own the request.
     if approval.kind != "exception_review":
+        # Applies to every role, administrators included: nobody approves their own purchase.
         if req is not None and req.requester_id == user.id:
             return "Separation of duties: you cannot decide on your own request."
-        if req is None and workflow.created_by == user.id:  # custom workflows without a request
+        if is_self_approval(user, approval, workflow) is False:
             return "Separation of duties: you cannot decide on a workflow you started."
     return None
+
+
+def is_self_approval(user, approval: Approval, workflow: Workflow) -> bool | None:
+    """For a custom workflow (no request) the user started: True when they may still decide it, False when
+    someone else must. None when it isn't their own custom workflow.
+
+    Separation of duties applies only when it can be met. If the starter is the only active user with enough
+    authority (for example the organisation's single admin), blocking them would leave the workflow waiting
+    forever, so they may decide and the decision is recorded as a self-approval.
+    """
+    if approval.kind == "exception_review" or workflow.request is not None or workflow.created_by != user.id:
+        return None
+    return not _someone_else_can_decide(user, approval)
+
+
+def _someone_else_can_decide(user, approval: Approval) -> bool:
+    db = object_session(approval)
+    if db is None:
+        return True  # cannot check, so keep the strict rule
+    roles = [r for r in ROLE_LADDER if ROLE_RANK[r] >= ROLE_RANK.get(approval.assigned_role, 99)]
+    return db.query(User.id).filter(User.org_id == user.org_id, User.id != user.id, User.is_active.is_(True),
+                                    User.role.in_(roles)).first() is not None
 
 
 def _validate_modification(db, approval: Approval, wf: Workflow, exc: WorkflowException | None, ctx: dict,
@@ -121,15 +145,21 @@ def decide(db, approval: Approval, user, action: str, note: str | None, modifica
     # Validate a 'modify' up front, before anything is changed: it must either be applied as chosen or refused.
     chosen = _validate_modification(db, approval, wf, exc, ctx, modification) if action == "modify" else None
 
+    self_approved = bool(is_self_approval(user, approval, wf))
+
     def log_decision(outcome: str):
         db.add(Decision(workflow_id=wf.id, step_id=step.id if step else None, kind="human_decision" if approval.kind == "approval" else "exception_resolution",
                         level=approval.level, outcome=outcome,
                         reason=note or f"{outcome.capitalize()} by {user.name}",
-                        rule_trace=[{"approval_id": approval.id, "assigned_role": approval.assigned_role, "decided_role": user.role}],
+                        rule_trace=[{"approval_id": approval.id, "assigned_role": approval.assigned_role, "decided_role": user.role,
+                                     "self_approval": self_approved}],
                         actor=user.name, actor_type="user"))
         audit_service.record(db, org_id=wf.org_id, workflow_id=wf.id, actor_type="user", actor=user.name,
                              action="approval.decided", input={"approval_id": approval.id, "action": action, "modification": modification},
-                             output={"outcome": outcome}, result=outcome, reason=note, status=outcome)
+                             output={"outcome": outcome, "self_approval": self_approved}, result=outcome,
+                             reason=((f"Self-approval: nobody else holds the {approval.assigned_role} role. " if self_approved else "")
+                                     + (note or "")) or None,
+                             status=outcome)
 
     if action == "escalate":
         idx = ROLE_LADDER.index(approval.assigned_role) if approval.assigned_role in ROLE_LADDER else 0
