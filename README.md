@@ -68,11 +68,82 @@ Email is real through Resend (`RESEND_API_KEY`) or SMTP (`SMTP_HOST`), and simul
 
 ## 🏗️ Architecture
 
-<div align="center">
+```mermaid
+---
+config:
+  theme: base
+  fontFamily: "Segoe UI, Helvetica, Arial, sans-serif"
+  themeVariables:
+    fontFamily: "Segoe UI, Helvetica, Arial, sans-serif"
+    lineColor: "#8b98c9"
+    primaryTextColor: "#f8fafc"
+    titleColor: "#8b98c9"
+    edgeLabelBackground: "#312e81"
+  flowchart:
+    curve: basis
+    nodeSpacing: 18
+    rankSpacing: 30
+    subGraphTitleMargin:
+      top: 6
+      bottom: 14
+---
+flowchart TB
+    WEB("🖥️ <b>Next.js 16 console</b><br/>Dashboard · Action Center · Workflows · Approvals · Builder · Analytics"):::web
 
-<img src="docs/assets/architecture.svg" alt="FlowForge architecture: Browser console to Next.js to FastAPI: business functions, workflow runtime, deterministic decision services, agents, explanations, analytics and audit, then a guarded tool layer to Olostep, Crustdata, email and FlowForge-native systems of record, all backed by PostgreSQL." width="100%">
+    subgraph API["⚙️ FastAPI backend"]
+        direction TB
+        subgraph FN["Business functions"]
+            direction LR
+            F1("🛒 <b>Procurement</b><br/>12-step workflow"):::fn ~~~ F2("🧲 <b>Company Sourcing</b><br/>funded companies"):::fn ~~~ F3("🧩 <b>Expense · IT · Invoice</b><br/>built as data"):::fn
+        end
+        subgraph RUN["Workflow runtime"]
+            direction LR
+            R1("🔄 <b>Engine</b><br/>retry · resume"):::run ~~~ R2("⏱️ <b>Runner</b><br/>background jobs"):::run ~~~ R3("🧯 <b>Exceptions</b><br/>resolve · escalate"):::run ~~~ R4("👤 <b>Approvals</b><br/>RBAC"):::run
+        end
+        subgraph DEC["Deterministic decisions"]
+            direction LR
+            D1("📜 <b>Policies</b><br/>rules as data"):::code ~~~ D2("⚖️ <b>Vendor scoring</b><br/>weighted"):::code ~~~ D3("🌐 <b>Market benchmark</b><br/>above or below"):::code ~~~ D4("🚦 <b>Decision</b><br/>Level 1 · 2 · 3"):::code
+        end
+        subgraph INS["Understand and explain"]
+            direction LR
+            I1("🤖 <b>Agents</b><br/>LLM optional"):::ai ~~~ I2("💬 <b>Explanations</b><br/>from facts"):::code ~~~ I3("📊 <b>Analytics</b><br/>and simulator"):::code ~~~ I4("🧾 <b>Audit trail</b><br/>hash-chained"):::code
+        end
+        FN ~~~ RUN ~~~ DEC ~~~ INS
+    end
 
-</div>
+    TOOLS{{"🛡️ <b>Guarded tool layer</b><br/>allow-list · scope · idempotency · credit budget · audit"}}:::guard
+
+    subgraph EXT["Adapters"]
+        direction LR
+        A1("🔎 <b>Olostep</b><br/>market research"):::ext ~~~ A2("🏢 <b>Crustdata</b><br/>company data"):::ext ~~~ A3("📬 <b>Email</b><br/>Resend or SMTP"):::ext ~~~ A4("🗂️ <b>ERP · CRM · HR</b><br/>stored in PostgreSQL"):::native
+    end
+
+    DB[("🐘 <b>PostgreSQL</b><br/>workflows · approvals · policies · audit")]:::db
+
+    WEB -- "/api" --> API
+    API == "every external action" ==> TOOLS
+    TOOLS --> EXT
+    API -- "state + audit" --> DB
+
+    classDef web fill:#312e81,stroke:#818cf8,color:#eef2ff,stroke-width:2px
+    classDef fn fill:#4c1d95,stroke:#a78bfa,color:#f5f3ff
+    classDef run fill:#0c4a6e,stroke:#38bdf8,color:#f0f9ff
+    classDef code fill:#134e4a,stroke:#2dd4bf,color:#f0fdfa
+    classDef ai fill:#78350f,stroke:#fbbf24,color:#fffbeb
+    classDef guard fill:#7c2d12,stroke:#fb923c,color:#fff7ed,stroke-width:3px
+    classDef ext fill:#064e3b,stroke:#34d399,color:#ecfdf5
+    classDef native fill:#334155,stroke:#94a3b8,color:#f8fafc
+    classDef db fill:#1e3a8a,stroke:#60a5fa,color:#eff6ff,stroke-width:2px
+
+    style API fill:none,stroke:#2dd4bf,stroke-width:2px
+    style EXT fill:none,stroke:#34d399,stroke-dasharray:5 5
+    style FN fill:none,stroke:#8b98c9,stroke-dasharray:3 3
+    style RUN fill:none,stroke:#8b98c9,stroke-dasharray:3 3
+    style DEC fill:none,stroke:#8b98c9,stroke-dasharray:3 3
+    style INS fill:none,stroke:#8b98c9,stroke-dasharray:3 3
+```
+
+<sub>🟪 console and functions &nbsp;·&nbsp; 🟦 runtime and data &nbsp;·&nbsp; 🟩 deterministic code and adapters &nbsp;·&nbsp; 🟨 AI &nbsp;·&nbsp; 🟧 guard</sub>
 
 ### How a procurement request flows
 
