@@ -9,7 +9,7 @@ Browser ──► Next.js (App Router UI, /api/health, /api/* proxy) ──► F
                  │                                                          ├─ tool_executions (idempotency ledger)
                  │                                                          ├─ audit_events (append-only, hash-chained)
                  │                                                          └─ integrations, policies, vendors, metrics
-                 └── adapters ──► Olostep (web research) · Crustdata (company/people data) · SMTP · simulated ERP/CRM/HR/…
+                 └── adapters ──► Olostep (web research) · Crustdata (company/people data) · Resend or SMTP · native ERP/CRM/HR/…
 ```
 
 ## 1. Request lifecycle
@@ -41,7 +41,9 @@ renewable, database-backed ownership leases, and interrupted workflows resume on
 | `exceptions/engine.py` | detect → classify → recoverable? → retry → auto-resolve → escalate → record → resume |
 | `services/approvals.py` | Approve / reject / modify / escalate, RBAC and separation of duties, then workflow resume |
 | `agents/` | `extraction` (LLM with strict JSON and a deterministic fallback), `planner`, `explain`, `llm` client, `tools` (the explicit tool registry) |
-| `integrations/` | Adapters and clients: `adapters.py`, `olostep.py`, `crustdata.py`, `email_templates.py`, `errors.py` |
+| `integrations/` | Adapters and clients: `adapters.py`, `native.py` (systems of record), `olostep.py`, `crustdata.py`, `email_templates.py`, `errors.py` |
+| `workflows/sourcing.py` | The Company Sourcing function |
+| `services/policy_simulator.py`, `explain_workflow.py` | Replays recorded runs against changed policies; explains a run from stored facts |
 | `services/market_benchmark.py` | Deterministic verdict on Olostep evidence |
 | `services/crustdata_*.py` | Lead finding, contact enrichment with a cost preview, hiring ranking |
 | `services/audit.py` | Append-only audit events; each carries the previous event's hash, so tampering is detectable |
@@ -125,6 +127,6 @@ reused unchanged.
 
 ## 10. Demo simulation
 
-`demo_faults` (`erp_timeout`, `vendor_unavailable`, `invoice_mismatch`) make a mock adapter fail once per workflow so the
+`demo_faults` (`erp_timeout`, `vendor_unavailable`, `invoice_mismatch`) make an adapter fail once per workflow so the
 exception engine can be shown. The price anomaly in the primary demo is *not* simulated: it emerges from vendor data
 (Bluepeak quotes ₹91,000 against a ₹77,100 historical average, +18%).

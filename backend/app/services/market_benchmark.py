@@ -9,8 +9,8 @@ def assess(unit_price: float | None, price: dict[str, Any] | None, signals: dict
     """Return ``{verdict, delta_pct, flag, reasons}``.
 
     verdict: ``in_line`` | ``above_market`` | ``below_market`` | ``unverified``.
-    ``flag`` is True only for *live* (Olostep) evidence that the price is above market or the vendor shows negative public
-    signals; simulated evidence never raises a flag, so it cannot change an outcome."""
+    ``flag`` is True only for *live* (Olostep) evidence that the price is outside the tolerance (above or below market) or
+    the vendor shows negative public signals; simulated evidence never raises a flag, so it cannot change an outcome."""
     reasons: list[str] = []
     live = bool(price) and price.get("delivery") == "olostep"
     typical = price.get("typical") if price else None
@@ -31,5 +31,5 @@ def assess(unit_price: float | None, price: dict[str, Any] | None, signals: dict
     negative = bool(signals) and signals.get("delivery") == "olostep" and signals.get("sentiment") == "negative" and bool(signals.get("risk_flags"))
     if negative:
         reasons.append("Public web signals about the vendor are negative: " + "; ".join(signals["risk_flags"][:3]))
-    flag = live and (verdict == "above_market" or negative)
+    flag = live and (verdict in ("above_market", "below_market") or negative)
     return {"verdict": verdict, "delta_pct": delta, "flag": flag, "negative_signals": negative, "reasons": reasons}

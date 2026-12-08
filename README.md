@@ -41,10 +41,6 @@ AI-native automation that takes a whole business function from first input to fi
 - **Safe by design** – read-only tools behind the existing allow-list (`market:read`), every call audited and idempotent, and if research is unavailable the workflow carries on. Without `OLOSTEP_API_KEY` the adapter is simulated from vendor catalogues and can never change an outcome
 - Full guide: [docs/OLOSTEP.md](docs/OLOSTEP.md)
 
-> **Delivery guarantees.** Email goes out over SMTP, which has no idempotency keys: delivery is *at-least-once*. FlowForge reuses a deterministic Message-ID and persists tool state, but a crash after the server accepts a message and before the run is marked complete can send it twice. Use a provider with idempotency keys for strict exactly-once.
->
-> **Sessions.** A password reset bumps the user's `session_version`, so every session issued earlier is rejected immediately. Request bodies are capped at 256 KB by counting streamed bytes, and stale login-throttle rows are purged with the other retention sweeps.
-
 ### 🧲 Crustdata company search tool
 - **`crustdata.find_companies`** – an agent tool that finds companies by HQ city, funding round and recency (for example AI startups in San Francisco with a Series A in the last 12 months) and returns round size, headcount and founders' LinkedIn profiles, using a typed [Crustdata](https://docs.crustdata.com) client with retry and rate-limit handling
 - **Credit budget enforced** – every call has a per-call credit ceiling (`CRUSTDATA_MAX_CREDITS_PER_CALL`) and the organisation has a rolling 24-hour budget (`CRUSTDATA_DAILY_CREDITS`). Both are checked before anything is spent, and the call stops with `CREDIT_BUDGET_EXCEEDED` rather than overrun
@@ -62,6 +58,11 @@ AI-native automation that takes a whole business function from first input to fi
 ### 🔐 Security
 - bcrypt + JWT sessions, role-based access control, database-backed login throttling
 - AI can only act through a registered **tool allow-list**; destructive tools (e.g. `accounting.release_payment`) are never granted
+- A password reset bumps the user's `session_version`, so every earlier session is rejected immediately
+- Request bodies are capped at 256 KB by counting streamed bytes, and stale login-throttle rows are purged with the other retention sweeps
+
+### 📬 Email delivery
+Email is real through Resend (`RESEND_API_KEY`) or SMTP (`SMTP_HOST`), and simulated and labelled otherwise. Resend sends carry an `Idempotency-Key`, so a retry within 24 hours is deduplicated. SMTP has no idempotency keys, so delivery is *at-least-once*: a crash after the server accepts a message and before the run is marked complete can send it twice. Details in [docs/SYSTEMS.md](docs/SYSTEMS.md#email).
 
 ---
 
@@ -69,7 +70,7 @@ AI-native automation that takes a whole business function from first input to fi
 
 <div align="center">
 
-<img src="docs/assets/architecture.svg" alt="FlowForge architecture: browser, Next.js, FastAPI with workflow engine, policy, decisions, exceptions, approvals and audit, a guarded tool layer, adapters to Olostep, Crustdata, SMTP and simulated systems, and PostgreSQL" width="100%">
+<img src="docs/assets/architecture.svg" alt="FlowForge architecture: browser, Next.js, FastAPI with workflow engine, policy, decisions, exceptions, approvals and audit, a guarded tool layer, adapters to Olostep, Crustdata, email and FlowForge-native systems of record, and PostgreSQL" width="100%">
 
 </div>
 
@@ -164,7 +165,7 @@ docker compose up
 
 Open <http://localhost:3000>.
 
-> The Compose file is a **development convenience** (it mounts source and builds at startup). Don't use it as a production image. Enterprise adapters are simulated, not live vendor connections.
+> The Compose file is a **development convenience** (it mounts source and builds at startup). Don't use it as a production image. ERP, accounting, CRM, HR, vendor orders and document storage are FlowForge's own systems backed by PostgreSQL, not connections to SAP, Salesforce or Workday.
 
 ### Demo accounts
 
@@ -180,36 +181,41 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 
 ### Environment variables
 
-| Variable | Required | Description |
+| Variable | Required / default | Description |
 |---|---|---|
 | `DATABASE_URL` | ✅ | PostgreSQL connection string |
 | `SECRET_KEY` | ✅ | Session signing key, 32+ characters. If unset in development a key is generated into `backend/.secret_key`; inside a container that file is lost when the container is replaced, which signs everyone out, so set it explicitly |
-| `LLM_TIMEOUT` | – | LLM request timeout in seconds, default `12` |
 | `APP_ENV` | – | `development` (default) or `production` |
 | `COOKIE_SECURE` | – | Set `1` behind HTTPS (required in production) |
-| `FF_SEED` | – | `1` seeds demo data. Keep `0` in production |
-| `DEMO_PASSWORD` | – | Password for seeded demo accounts |
+| `SESSION_HOURS` | `12` | Lifetime of a signed-in session |
 | `TRUSTED_PROXY_HOPS` | – | Number of trusted load balancers appending to `X-Forwarded-For` (Render: `1`). Default `0` ignores the header; used only for the per-IP login throttle |
 | `RATE_LIMIT_PER_MIN` / `RATE_LIMIT_WRITES_PER_MIN` | `600` / `120` | Per-user request budget per minute for signed-in API traffic (reads / writes). Over budget returns `429` with `Retry-After`. `0` disables. Counted per process, so with N workers the effective limit is up to N times higher |
-| `RESEND_API_KEY` / `RESEND_FROM` | – | Send real email over HTTPS through [Resend](https://resend.com). Use this on hosts that block SMTP ports (Render's free tier does). `RESEND_FROM` must be on a domain verified in Resend, written as `name@domain` or `Name <name@domain>` (stray quote marks are stripped; a malformed value fails the send with a clear message and turns the Email card to degraded). Preferred over SMTP when set |
-| `SMTP_HOST` / `SMTP_PORT` | – / `587` | Set `SMTP_HOST` to send real email over SMTP instead. Leave both this and `RESEND_API_KEY` empty to stay simulated |
-| `APP_URL` | `RENDER_EXTERNAL_URL` | Public base URL used in password-reset links. Reset by email is offered only when this **and** an email provider (`RESEND_API_KEY` or `SMTP_HOST`) are set |
-| `PASSWORD_RESET_MINUTES` | `30` | How long a reset link stays valid (single use) |
+| `FLOWFORGE_API_URL` | – | Set on the Next.js service when FastAPI is deployed separately; it stops Next.js from starting its own Python process |
+| `FLOWFORGE_API_PORT` / `PYTHON_BIN` | `8000` / `python3` | Port of the colocated API, and the interpreter used to start it |
+| `FF_SEED` | – | `1` seeds demo data. Keep `0` in production |
+| `DEMO_PASSWORD` | – | Password for seeded demo accounts |
+| `FF_DEMO_MODE` | `1` dev / `0` production | Enables scripted demo scenarios (`demo:run`) |
 | `DEMO_PUBLIC_LOGIN` | off | `1` adds a **Try the demo** button that signs anyone with the URL in as a manager (account `DEMO_PUBLIC_EMAIL`, default `demo@flowforge.demo`, no password). For judging only: turn it off afterwards |
-| `DEMO_SESSION_HOURS` | `1` | Lifetime of a demo session |
 | `DEMO_ROLE_SWITCH` | off | `1` enables one-click login and role switching for the five seeded demo roles. **Anyone with the URL can act as any role while enabled. Demos only; never enable on a public or production deployment.** Blank values are off; the backend always disables this feature when `APP_ENV=production` |
+| `DEMO_SESSION_HOURS` | `1` | Lifetime of a demo session |
+| `RESEND_API_KEY` / `RESEND_FROM` | – | Send real email over HTTPS through [Resend](https://resend.com). Use this on hosts that block SMTP ports (Render's free tier does). `RESEND_FROM` must be on a domain verified in Resend, written as `name@domain` or `Name <name@domain>` (stray quote marks are stripped; a malformed value fails the send with a clear message and turns the Email card to degraded). Preferred over SMTP when set |
+| `RESEND_TIMEOUT` | `15` | Resend request timeout in seconds |
+| `SMTP_HOST` / `SMTP_PORT` | – / `587` | Set `SMTP_HOST` to send real email over SMTP instead. Leave both this and `RESEND_API_KEY` empty to stay simulated |
 | `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | – | SMTP login and the From address |
 | `SMTP_STARTTLS` / `SMTP_TIMEOUT` | `1` / `10` | Use STARTTLS; connection timeout in seconds |
 | `SMTP_REDIRECT_TO` | – | Sandbox: deliver every message to this one inbox, with the real recipient in the subject. Without it, mail to reserved demo domains (`*.example`) is skipped, not faked |
-| `FF_DEMO_MODE` | `1` dev / `0` production | Enables scripted demo scenarios (`demo:run`) |
+| `APP_URL` | `RENDER_EXTERNAL_URL` | Public base URL used in password-reset links. Reset by email is offered only when this **and** an email provider (`RESEND_API_KEY` or `SMTP_HOST`) are set |
+| `PASSWORD_RESET_MINUTES` | `30` | How long a reset link stays valid (single use) |
+| `FORGOT_IP_LIMIT` / `FORGOT_GLOBAL_LIMIT` | `10` / `200` | Password-reset requests per hour, per client address and overall |
 | `OLOSTEP_API_KEY` | – | Turns the Market Intelligence integration live (Olostep web research). Empty keeps it simulated |
 | `OLOSTEP_BASE_URL` / `OLOSTEP_TIMEOUT` | `https://api.olostep.com` / `45` | API endpoint and per-request timeout in seconds (research tasks take 3–30 s) |
-| `MARKET_TOLERANCE_PCT` | `25` | How far a vendor's unit price may sit from the researched market price before it is flagged |
+| `MARKET_TOLERANCE_PCT` | `25` | A vendor unit price more than this far above or below the researched market price is flagged |
 | `CRUSTDATA_API_KEY` | – | Turns the Crustdata tools live (company search, contact enrichment, hiring ranking). Empty keeps them simulated: no data, no spend |
 | `CRUSTDATA_MAX_CREDITS_PER_CALL` / `CRUSTDATA_DAILY_CREDITS` | `10` / `100` | Per-call credit ceiling and the organisation's rolling 24-hour budget |
 | `CRUSTDATA_BASE_URL` / `CRUSTDATA_TIMEOUT` | `https://api.crustdata.com` / `60` | API endpoint and per-request timeout in seconds |
 | `LLM_API_KEY` | – | Omit to use the heuristic extractor (`OPENAI_API_KEY` also works) |
 | `LLM_BASE_URL` / `LLM_MODEL` | – | OpenAI-compatible endpoint and model |
+| `LLM_TIMEOUT` | – | LLM request timeout in seconds, default `12` |
 | `API_METRIC_RETENTION_DAYS` | – | Metric retention, default `90` |
 | `ROI_CURRENCY` / `ROI_MANUAL_MINUTES` / `ROI_HOURLY_COST` / `ROI_HUMAN_REVIEW_MINUTES` / `ROI_LLM_CALL_COST` / `ROI_TOOL_CALL_COST` | – | Assumptions behind the estimated cost and savings figures (defaults: INR, 45 min, 600/h, 8 min, 1.5, 0.2). They are estimates, not accounting |
 
@@ -221,7 +227,7 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 | `npm run build` / `npm start` | Production build / serve |
 | `npm run lint` | ESLint |
 | `npm test` | Frontend tests: pure helpers, UI components and page-level tests with a stubbed API |
-| `cd backend && PYTHONPATH=. python -m pytest tests -q` | Backend tests |
+| `cd backend && PYTHONPATH=. python -m pytest tests -q` | Backend tests (install `backend/requirements-dev.txt` first) |
 
 ---
 
@@ -229,7 +235,8 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 
 1. Set `APP_ENV=production`, `COOKIE_SECURE=1`, a unique `SECRET_KEY` (32+ chars) and a managed PostgreSQL `DATABASE_URL`.
 2. Build the immutable image from the included `Dockerfile` (runs as a non-root user).
-3. Apply migrations: `cd backend && PYTHONPATH=.pylibs python -m alembic upgrade head`
+3. Install the backend requirements and apply migrations (the image already contains them in `backend/.pylibs`):
+   `cd backend && python -m pip install --target .pylibs -r requirements.txt && PYTHONPATH=.pylibs python -m alembic upgrade head`
 4. Create the first tenant administrator:
 
 ```bash
@@ -237,7 +244,7 @@ FLOWFORGE_ADMIN_EMAIL=admin@example.com \
 FLOWFORGE_ADMIN_PASSWORD='a-unique-password-of-at-least-14-characters' \
 FLOWFORGE_ADMIN_NAME='Platform Administrator' \
 FLOWFORGE_ORG_NAME='Your Organization' \
-python backend/create_admin.py
+PYTHONPATH=backend/.pylibs python backend/create_admin.py
 ```
 
 5. Keep `FF_SEED=0`, never expose PostgreSQL publicly, and use managed backups.
@@ -283,7 +290,7 @@ FlowForge/
 
 ## 🤝 Contributing
 
-Contributions are welcome. Run `npm run lint`, `npm test` and the backend tests before opening a pull request — CI runs both, plus a production image build.
+Contributions are welcome. Run `npm run lint`, `npm test` and the backend tests before opening a pull request — CI runs those, the backend suite again on PostgreSQL, and a production image build with a smoke test.
 
 ## 📄 License
 
