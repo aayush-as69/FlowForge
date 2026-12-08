@@ -209,7 +209,7 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 | `FORGOT_IP_LIMIT` / `FORGOT_GLOBAL_LIMIT` | `10` / `200` | Password-reset requests per hour, per client address and overall |
 | `OLOSTEP_API_KEY` | – | Turns the Market Intelligence integration live (Olostep web research). Empty keeps it simulated |
 | `OLOSTEP_BASE_URL` / `OLOSTEP_TIMEOUT` | `https://api.olostep.com` / `45` | API endpoint and per-request timeout in seconds (research tasks take 3–30 s) |
-| `MARKET_TOLERANCE_PCT` | `25` | A vendor unit price more than this far **above** the researched market price is flagged. A price that far below is noted on the run but not flagged |
+| `MARKET_TOLERANCE_PCT` | `25` | A vendor unit price more than this far above or below the researched market price is flagged |
 | `CRUSTDATA_API_KEY` | – | Turns the Crustdata tools live (company search, contact enrichment, hiring ranking). Empty keeps them simulated: no data, no spend |
 | `CRUSTDATA_MAX_CREDITS_PER_CALL` / `CRUSTDATA_DAILY_CREDITS` | `10` / `100` | Per-call credit ceiling and the organisation's rolling 24-hour budget |
 | `CRUSTDATA_BASE_URL` / `CRUSTDATA_TIMEOUT` | `https://api.crustdata.com` / `60` | API endpoint and per-request timeout in seconds |
