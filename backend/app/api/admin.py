@@ -167,7 +167,7 @@ def verify_audit(db: Session = Depends(get_db), user=Depends(require("audit:read
 
 @dashboard_router.get("/summary")
 def dashboard_summary(db: Session = Depends(get_db), user=Depends(require("dashboard:read"))):
-    return dashboard.summary(db, user.org_id)
+    return dashboard.summary(db, user.org_id, user)
 
 
 @dashboard_router.get("/observability")
@@ -204,8 +204,10 @@ def get_function(key: str, db: Session = Depends(get_db), user=Depends(require("
          .filter(WorkflowDefinitionRecord.org_id == user.org_id, WorkflowDefinitionRecord.key == key,
                  WorkflowDefinitionRecord.status == "published")
          .order_by(WorkflowDefinitionRecord.version.desc()).first())
-    recent = (db.query(Workflow).filter(Workflow.org_id == user.org_id, Workflow.function_key == key)
-              .order_by(Workflow.id.desc()).limit(10).all())
+    recent_q = db.query(Workflow).filter(Workflow.org_id == user.org_id, Workflow.function_key == key)
+    if user.role == "requester":  # requesters may only open their own workflows, so list only those
+        recent_q = recent_q.filter(Workflow.id.in_(dashboard.own_workflow_ids(db, user)))
+    recent = recent_q.order_by(Workflow.id.desc()).limit(10).all()
     definition = None
     if key == sourcing.FUNCTION_KEY:  # built in code, so it is not in the builder's table
         definition = {"run_path": "/functions/sourcing/run", "example": sourcing.EXAMPLE,

@@ -132,3 +132,40 @@ def test_api_stats_and_throughput_aggregated_in_sql_match_python(db):
         expected[key] = expected.get(key, 0) + 1
     got = {p["date"]: p["completed"] for p in dashboard.summary(db, 1)["throughput"]}
     assert {k: v for k, v in got.items() if v} == expected
+
+
+def test_requester_dashboard_lists_only_their_own_workflows_and_activity(db, users):
+    from tests.helpers import ROUTINE, add_user, run_request
+
+    mine = run_request(db, users, ROUTINE)  # started by the seeded "requester"
+    theirs = run_request(db, users, ROUTINE, who="karthik")
+    other_pw = add_user(db, org_id=users["requester"].org_id, email="newbie@flowforge.demo", role="requester")
+
+    owner = client_for("requester").get("/api/dashboard/summary").json()
+    owner_ids = {a["workflow_id"] for a in owner["recent_activity"]}
+    assert mine.id in owner_ids and theirs.id not in owner_ids
+    assert all(w["id"] != theirs.id for w in owner["active"])
+
+    newbie = client_for("newbie@flowforge.demo", other_pw)
+    summary = newbie.get("/api/dashboard/summary").json()
+    assert summary["active"] == [] and summary["recent_activity"] == []
+    assert summary["metrics"]["completed_total"] >= 1  # org-wide counts are still shown
+    assert newbie.get("/api/functions/procurement").json()["recent"] == []
+
+    # staff still see the whole organisation
+    admin_recent = {w["id"] for w in client_for("admin").get("/api/functions/procurement").json()["recent"]}
+    assert {mine.id, theirs.id} <= admin_recent
+
+
+def test_workflow_list_loads_steps_in_a_constant_number_of_queries(db):
+    seed.seed_history(db)
+    admin = client_for("admin")
+    statements = []
+    listener = lambda conn, cur, stmt, *a: statements.append(stmt)  # noqa: E731
+    event.listen(database.engine, "before_cursor_execute", listener)
+    try:
+        r = admin.get("/api/workflows?page_size=100")
+    finally:
+        event.remove(database.engine, "before_cursor_execute", listener)
+    assert r.status_code == 200 and len(r.json()["items"]) > 5
+    assert len([s for s in statements if "FROM workflow_steps" in s]) <= 1

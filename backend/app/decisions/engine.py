@@ -111,7 +111,8 @@ def decide(facts: dict[str, Any], report: PolicyReport, cfg: DecisionConfig) -> 
     if "market_flag" in facts:  # live web research disagrees with the vendor's price or reputation
         flagged = bool(facts["market_flag"])
         check("market_evidence", flagged, "Live market research flagged the vendor's price or reputation: " + str(facts.get("market_reason") or "")
-              if flagged else "Live market research found no price or reputation concern", 2)
+              if flagged else "Live market research found no price or reputation concern" if facts.get("market_live", True)
+              else "Market research was simulated, so it was not used as evidence", 2)
     approvals = report.approvals_required
     check("policy_approval_required", bool(approvals),
           "Policy requires approval: " + "; ".join(f"{r.approval_role} ({r.name})" for r in approvals) if approvals
@@ -135,11 +136,14 @@ def decide(facts: dict[str, Any], report: PolicyReport, cfg: DecisionConfig) -> 
         within = amount <= grant.get("max_amount", 0)
         role_ok = ROLE_RANK.get(grant.get("role", ""), -1) >= ROLE_RANK.get(required or "approver", 0)
         enough = level == 2 or ROLE_RANK.get(grant.get("role", ""), -1) >= ROLE_RANK.get(required or "", 0)
-        covered = within and role_ok and enough and not over_budget and not report.blocking
+        # An approval is for one vendor: a substitute vendor needs its own approval.
+        same_vendor = grant.get("vendor_id") is not None and grant.get("vendor_id") == facts.get("vendor_id")
+        covered = within and role_ok and enough and same_vendor and not over_budget and not report.blocking
         trace.append({
             "rule": "existing_approval_grant", "matched": covered,
             "detail": (f"Existing approval by {grant.get('by')} ({grant.get('role')}) covers up to {inr(grant.get('max_amount'))}"
-                       if covered else "Existing approval does not cover the current terms"),
+                       if covered else "Existing approval was given for a different vendor" if not same_vendor
+                       else "Existing approval does not cover the current terms"),
             "level": 1,
         })
         if covered:

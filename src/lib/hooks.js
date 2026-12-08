@@ -11,14 +11,17 @@ export function useApi(path, { interval = 0 } = {}) {
   const [result, setResult] = useState({ path: null, data: null, error: null });
   const [reloading, setReloading] = useState(false);
   const alive = useRef(true);
+  const seq = useRef(0); // only the newest request may write state, so a slow older answer can't overwrite a newer one
 
   const run = useCallback(async () => {
     if (!path) return;
+    const id = ++seq.current;
+    const current = () => alive.current && id === seq.current;
     try {
       const data = await api(path);
-      if (alive.current) setResult({ path, data, error: null });
+      if (current()) setResult({ path, data, error: null });
     } catch (error) {
-      if (alive.current) setResult((r) => ({ path, data: r.data, error }));
+      if (current()) setResult((r) => ({ path, data: r.data, error }));
     }
   }, [path]);
 
