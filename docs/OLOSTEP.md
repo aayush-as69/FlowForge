@@ -14,7 +14,7 @@ before a purchase order is issued. The integration key is `market_intel`; the to
 | `OLOSTEP_API_KEY` | empty | Empty keeps the adapter **simulated**. Set it to go live. The key is read on the server only and never sent to the browser |
 | `OLOSTEP_BASE_URL` | `https://api.olostep.com` | API endpoint |
 | `OLOSTEP_TIMEOUT` | `45` | Per-request timeout in seconds. Research tasks take roughly 3 to 30 s |
-| `MARKET_TOLERANCE_PCT` | `25` | How far the vendor's unit price may sit from the researched typical price before it is flagged |
+| `MARKET_TOLERANCE_PCT` | `25` | How far above the researched typical price the vendor's unit price may be before it is flagged. A price that far below is recorded, not flagged |
 
 The Integrations page shows `market_intel` as **live** or **mock**, with a latency from a cheap authenticated check
 (`GET /user/credits/info`). Without a key the check does not call Olostep.
