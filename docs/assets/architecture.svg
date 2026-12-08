@@ -1,127 +1,194 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 780" width="1200" height="780" role="img" aria-labelledby="ttl desc">
-<title id="ttl">FlowForge architecture</title><desc id="desc">Browser to Next.js to FastAPI with workflow engine, policy, decisions, exceptions, approvals and audit, a guarded tool layer, adapters to Olostep, Crustdata, SMTP and simulated systems, and PostgreSQL.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 980" width="1200" height="980" role="img" aria-labelledby="ttl desc">
+<title id="ttl">FlowForge architecture</title><desc id="desc">Browser console to Next.js to FastAPI: business functions, workflow runtime, deterministic decision services, agents, explanations, analytics and audit, then a guarded tool layer to Olostep, Crustdata, email and FlowForge-native systems of record, all backed by PostgreSQL.</desc>
 <defs>
 <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a0f24"/><stop offset="1" stop-color="#141b3d"/></linearGradient>
 <linearGradient id="hd" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#22d3c5"/></linearGradient>
-<radialGradient id="gl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#7c5cff" stop-opacity=".25"/><stop offset="1" stop-color="#7c5cff" stop-opacity="0"/></radialGradient>
-<marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9aa7d1"/></marker>
-<style>text{font-family:Inter,"Segoe UI",Helvetica,Arial,sans-serif}.t{font-size:15px;font-weight:700;fill:#f4f6ff}.s{font-size:12px;fill:#9aa7d1}.g{font-size:10.5px;font-weight:700}.h{font-size:12px;font-weight:700;letter-spacing:.12em;fill:#9aa7d1}.c{font-size:12px;font-weight:600;fill:#ffe9b8}</style>
+<marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9aa7d1"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f59e0b"/></marker>
+<style>text{font-family:Inter,"Segoe UI",Helvetica,Arial,sans-serif}.t{font-size:15px;font-weight:700;fill:#f4f6ff}.s{font-size:12px;fill:#9aa7d1}.p{font-size:11.5px;font-weight:600}.g{font-size:10.5px;font-weight:700}.h{font-size:11px;font-weight:700;letter-spacing:.12em;fill:#9aa7d1}</style>
 </defs>
-<rect width="1200" height="780" rx="22" fill="url(#bg)"/><ellipse cx="1000" cy="80" rx="420" ry="220" fill="url(#gl)"/><ellipse cx="160" cy="700" rx="360" ry="200" fill="url(#gl)"/>
-<text x="40" y="56" font-size="28" font-weight="800" fill="#fff">⚒ FlowForge <tspan fill="url(#hd)">architecture</tspan></text>
-<text x="40" y="82" class="s" font-size="14">AI proposes. Deterministic code decides. Every action is checked, budgeted and audited.</text>
-<text x="40" y="128" class="h">CLIENT</text>
-<rect x="40" y="140" width="190" height="86" rx="12" fill="#151d3b" stroke="#7c5cff" stroke-opacity=".55"/>
-<rect x="40" y="152" width="4" height="62" rx="2" fill="#7c5cff"/>
-<text x="58" y="170" class="t">Browser</text>
-<text x="58" y="190" class="s">Console · Builder canvas</text>
-<text x="58" y="207" class="s">Approval timeline</text>
-<rect x="40" y="270" width="190" height="112" rx="12" fill="#151d3b" stroke="#7c5cff" stroke-opacity=".55"/>
-<rect x="40" y="282" width="4" height="88" rx="2" fill="#7c5cff"/>
-<text x="58" y="300" class="t">Next.js 16</text>
-<text x="58" y="320" class="s">App Router · React 19</text>
-<text x="58" y="337" class="s">/api proxy · /api/health</text>
-<text x="58" y="354" class="s">supervises the Python process</text>
-<path d="M135 226 L135 268" stroke="#7f8bb8" stroke-width="2" fill="none" marker-end="url(#ah)"/>
-<path d="M230 326 L270 326" stroke="#7f8bb8" stroke-width="2" fill="none" marker-end="url(#ah)"/>
-<rect x="270" y="110" width="610" height="470" rx="20" fill="#0f1630" stroke="#22d3c5" stroke-opacity=".6" stroke-width="1.5"/>
-<text x="294" y="140" class="t" font-size="17">FastAPI · Python 3.11</text><text x="294" y="158" class="s">workflow runtime · deterministic core</text>
-<rect x="294" y="176" width="184" height="76" rx="12" fill="#151d3b" stroke="#f59e0b" stroke-opacity=".55"/>
-<rect x="294" y="188" width="4" height="52" rx="2" fill="#f59e0b"/>
-<text x="312" y="206" class="t">Agents</text>
-<text x="312" y="226" class="s">extraction · planner</text>
-<text x="312" y="243" class="s">explanations (AI proposes)</text>
-<rect x="490" y="176" width="184" height="76" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity=".55"/>
-<rect x="490" y="188" width="4" height="52" rx="2" fill="#22d3c5"/>
-<text x="508" y="206" class="t">Workflow engine</text>
-<text x="508" y="226" class="s">steps · states · conditions</text>
-<text x="508" y="243" class="s">retry · rewind · resume</text>
-<rect x="686" y="176" width="174" height="76" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity=".55"/>
-<rect x="686" y="188" width="4" height="52" rx="2" fill="#22d3c5"/>
-<text x="704" y="206" class="t">Workflow Builder</text>
-<text x="704" y="226" class="s">functions as data</text>
-<text x="704" y="243" class="s">Expense · IT · Invoice</text>
-<rect x="294" y="266" width="184" height="76" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity=".55"/>
-<rect x="294" y="278" width="4" height="52" rx="2" fill="#22d3c5"/>
-<text x="312" y="296" class="t">Policy engine</text>
-<text x="312" y="316" class="s">rules read as data</text>
-<text x="312" y="333" class="s">pure functions</text>
-<rect x="490" y="266" width="184" height="76" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity=".55"/>
-<rect x="490" y="278" width="4" height="52" rx="2" fill="#22d3c5"/>
-<text x="508" y="296" class="t">Decisions</text>
-<text x="508" y="316" class="s">Level 1 auto · 2 review</text>
-<text x="508" y="333" class="s">3 human decides + trace</text>
-<rect x="686" y="266" width="174" height="76" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity=".55"/>
-<rect x="686" y="278" width="4" height="52" rx="2" fill="#22d3c5"/>
-<text x="704" y="296" class="t">Exceptions</text>
-<text x="704" y="316" class="s">detect · classify · retry</text>
-<text x="704" y="333" class="s">resolve · escalate</text>
-<rect x="294" y="356" width="184" height="76" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity=".55"/>
-<rect x="294" y="368" width="4" height="52" rx="2" fill="#22d3c5"/>
-<text x="312" y="386" class="t">Approvals</text>
-<text x="312" y="406" class="s">approve · reject · modify</text>
-<text x="312" y="423" class="s">RBAC · separation of duties</text>
-<rect x="490" y="356" width="370" height="76" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity=".55"/>
-<rect x="490" y="368" width="4" height="52" rx="2" fill="#22d3c5"/>
-<text x="508" y="386" class="t">Audit trail</text>
-<text x="508" y="406" class="s">append-only · every event carries the previous hash</text>
-<text x="508" y="423" class="s">so tampering is detectable</text>
-<rect x="294" y="448" width="566" height="114" rx="14" fill="#2a2110" stroke="#f59e0b" stroke-width="1.6"/>
-<text x="312" y="472" class="t" fill="#ffd27a" style="fill:#ffd27a">Tool layer · the only door to the outside world</text>
-<rect x="312.0" y="490" width="83.0" height="28" rx="14.0" fill="#f59e0b" fill-opacity=".14" stroke="#f59e0b" stroke-opacity=".7"/><text x="353.5" y="508.5" text-anchor="middle" class="c">allow-list</text>
-<rect x="403.0" y="490" width="89.5" height="28" rx="14.0" fill="#f59e0b" fill-opacity=".14" stroke="#f59e0b" stroke-opacity=".7"/><text x="447.8" y="508.5" text-anchor="middle" class="c">agent scope</text>
-<rect x="500.5" y="490" width="109.0" height="28" rx="14.0" fill="#f59e0b" fill-opacity=".14" stroke="#f59e0b" stroke-opacity=".7"/><text x="555.0" y="508.5" text-anchor="middle" class="c">no destructive</text>
-<rect x="617.5" y="490" width="115.5" height="28" rx="14.0" fill="#f59e0b" fill-opacity=".14" stroke="#f59e0b" stroke-opacity=".7"/><text x="675.2" y="508.5" text-anchor="middle" class="c">idempotency key</text>
-<rect x="741.0" y="490" width="89.5" height="28" rx="14.0" fill="#f59e0b" fill-opacity=".14" stroke="#f59e0b" stroke-opacity=".7"/><text x="785.8" y="508.5" text-anchor="middle" class="c">audit event</text>
-<text x="312" y="545" class="s" style="fill:#d9c08a">Credit budgets are checked before any paid call: per call and per organisation per day.</text>
-<path d="M478 214 L488 214" stroke="#7f8bb8" stroke-width="2" fill="none" marker-end="url(#ah)"/>
-<path d="M674 214 L684 214" stroke="#7f8bb8" stroke-width="2" fill="none" marker-end="url(#ah)"/>
-<path d="M582 342 L582 354" stroke="#5a678f" stroke-width="2" fill="none" marker-end="url(#ah)"/>
-<path d="M577 432 L577 446" stroke="#f59e0b" stroke-width="2" fill="none" marker-end="url(#ah)"/>
-<text x="930" y="128" class="h">ADAPTERS</text>
-<rect x="920" y="140" width="240" height="84" rx="12" fill="#151d3b" stroke="#34d399" stroke-opacity=".55"/>
-<rect x="920" y="152" width="4" height="60" rx="2" fill="#34d399"/>
-<text x="938" y="170" class="t">Olostep</text>
-<text x="938" y="190" class="s">web research · market price</text>
-<text x="938" y="207" class="s">source-verified, code decides</text>
-<rect x="1050.8" y="150" width="99.2" height="19" rx="9.5" fill="#34d399" fill-opacity=".18" stroke="#34d399" stroke-opacity=".7"/>
-<text x="1100.4" y="163.5" text-anchor="middle" class="g" fill="#34d399">live with key</text>
-<rect x="920" y="236" width="240" height="84" rx="12" fill="#151d3b" stroke="#34d399" stroke-opacity=".55"/>
-<rect x="920" y="248" width="4" height="60" rx="2" fill="#34d399"/>
-<text x="938" y="266" class="t">Crustdata</text>
-<text x="938" y="286" class="s">company · people · hiring data</text>
-<text x="938" y="303" class="s">credit-budgeted, scoped</text>
-<rect x="1050.8" y="246" width="99.2" height="19" rx="9.5" fill="#34d399" fill-opacity=".18" stroke="#34d399" stroke-opacity=".7"/>
-<text x="1100.4" y="259.5" text-anchor="middle" class="g" fill="#34d399">live with key</text>
-<rect x="920" y="332" width="240" height="84" rx="12" fill="#151d3b" stroke="#34d399" stroke-opacity=".55"/>
-<rect x="920" y="344" width="4" height="60" rx="2" fill="#34d399"/>
-<text x="938" y="362" class="t">Email</text>
-<text x="938" y="382" class="s">Resend or SMTP</text>
-<text x="938" y="399" class="s">reserved demo domains skipped</text>
-<rect x="1044.4" y="342" width="105.60000000000001" height="19" rx="9.5" fill="#34d399" fill-opacity=".18" stroke="#34d399" stroke-opacity=".7"/>
-<text x="1097.2" y="355.5" text-anchor="middle" class="g" fill="#34d399">live if set</text>
-<rect x="920" y="428" width="240" height="112" rx="12" fill="#151d3b" stroke="#94a3b8" stroke-opacity=".55"/>
-<rect x="920" y="440" width="4" height="88" rx="2" fill="#94a3b8"/>
-<text x="938" y="458" class="t">ERP · CRM · HR</text>
-<text x="938" y="478" class="s">Accounting · Vendor DB</text>
-<text x="938" y="495" class="s">Documents · PostgreSQL</text>
-<rect x="1076.4" y="438" width="73.6" height="19" rx="9.5" fill="#94a3b8" fill-opacity=".18" stroke="#94a3b8" stroke-opacity=".7"/>
-<text x="1113.2" y="451.5" text-anchor="middle" class="g" fill="#94a3b8">native</text>
-<path d="M860 505 H892 V182 M892 278 H918 M892 374 H918 M892 484 H918 M892 182 H918" stroke="#f59e0b" stroke-width="2" fill="none" marker-end="url(#ah)"/>
-<path d="M892 182 H918 M892 278 H918 M892 374 H918 M892 484 H918" stroke="#f59e0b" stroke-width="2" fill="none" marker-end="url(#ah)"/>
-<path d="M575 580 L575 616" stroke="#7f8bb8" stroke-width="2" fill="none" marker-end="url(#ah)"/>
-<rect x="270" y="620" width="610" height="104" rx="18" fill="#0f1630" stroke="#60a5fa" stroke-opacity=".7" stroke-width="1.5"/>
-<text x="294" y="650" class="t" font-size="17">PostgreSQL 16</text><text x="294" y="668" class="s">Alembic migrations · schema scoped by organisation</text>
-<rect x="294.0" y="684" width="76.5" height="26" rx="13.0" fill="#60a5fa" fill-opacity=".14" stroke="#60a5fa" stroke-opacity=".7"/><text x="332.2" y="701.5" text-anchor="middle" class="s" style="fill:#bcd6ff">workflows</text>
-<rect x="378.5" y="684" width="76.5" height="26" rx="13.0" fill="#60a5fa" fill-opacity=".14" stroke="#60a5fa" stroke-opacity=".7"/><text x="416.8" y="701.5" text-anchor="middle" class="s" style="fill:#bcd6ff">approvals</text>
-<rect x="463.0" y="684" width="115.5" height="26" rx="13.0" fill="#60a5fa" fill-opacity=".14" stroke="#60a5fa" stroke-opacity=".7"/><text x="520.8" y="701.5" text-anchor="middle" class="s" style="fill:#bcd6ff">tool_executions</text>
-<rect x="586.5" y="684" width="96.0" height="26" rx="13.0" fill="#60a5fa" fill-opacity=".14" stroke="#60a5fa" stroke-opacity=".7"/><text x="634.5" y="701.5" text-anchor="middle" class="s" style="fill:#bcd6ff">audit_events</text>
-<rect x="690.5" y="684" width="96.0" height="26" rx="13.0" fill="#60a5fa" fill-opacity=".14" stroke="#60a5fa" stroke-opacity=".7"/><text x="738.5" y="701.5" text-anchor="middle" class="s" style="fill:#bcd6ff">integrations</text>
-<rect x="794.5" y="684" width="70.0" height="26" rx="13.0" fill="#60a5fa" fill-opacity=".14" stroke="#60a5fa" stroke-opacity=".7"/><text x="829.5" y="701.5" text-anchor="middle" class="s" style="fill:#bcd6ff">policies</text>
-<text x="40" y="440" class="h">PRINCIPLES</text>
-<rect x="40" y="452" width="190" height="44" rx="10" fill="#7c5cff" fill-opacity=".12" stroke="#7c5cff" stroke-opacity=".5"/><text x="54" y="471" class="t" font-size="13">AI proposes,</text><text x="54" y="487" class="s">code decides</text>
-<rect x="40" y="504" width="190" height="44" rx="10" fill="#7c5cff" fill-opacity=".12" stroke="#7c5cff" stroke-opacity=".5"/><text x="54" y="523" class="t" font-size="13">Works without</text><text x="54" y="539" class="s">an LLM key</text>
-<rect x="40" y="556" width="190" height="44" rx="10" fill="#7c5cff" fill-opacity=".12" stroke="#7c5cff" stroke-opacity=".5"/><text x="54" y="575" class="t" font-size="13">New function =</text><text x="54" y="591" class="s">data, not a rewrite</text>
-<rect x="40" y="608" width="190" height="44" rx="10" fill="#7c5cff" fill-opacity=".12" stroke="#7c5cff" stroke-opacity=".5"/><text x="54" y="627" class="t" font-size="13">Budgets before</text><text x="54" y="643" class="s">spend</text>
-<text x="1160" y="752" text-anchor="end" class="s">Olostep and Crustdata run only when their API keys are set; otherwise they are simulated and labelled.</text>
+<rect width="1200" height="980" rx="22" fill="url(#bg)"/>
+<text x="40" y="52" font-size="28" font-weight="800" fill="#fff">⚒ FlowForge <tspan fill="url(#hd)">architecture</tspan></text>
+<text x="40" y="78" class="s">AI proposes. Deterministic code decides. Every action is checked, budgeted and audited.</text>
+<rect x="40" y="98" width="1120" height="76" rx="16" fill="#0f1630" stroke="#7c5cff" stroke-opacity="0.6"/>
+<text x="60" y="122" class="t">Console in the browser</text>
+<rect x="60" y="134" width="86" height="26" rx="13.0" fill="#7c5cff" stroke="#7c5cff" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="103.0" y="151" class="p" text-anchor="middle" fill="#d9d0ff">Dashboard</text>
+<rect x="152" y="134" width="104" height="26" rx="13.0" fill="#7c5cff" stroke="#7c5cff" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="204.0" y="151" class="p" text-anchor="middle" fill="#d9d0ff">Action Center</text>
+<rect x="262" y="134" width="80" height="26" rx="13.0" fill="#7c5cff" stroke="#7c5cff" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="302.0" y="151" class="p" text-anchor="middle" fill="#d9d0ff">Functions</text>
+<rect x="348" y="134" width="84" height="26" rx="13.0" fill="#7c5cff" stroke="#7c5cff" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="390.0" y="151" class="p" text-anchor="middle" fill="#d9d0ff">Workflows</text>
+<rect x="438" y="134" width="82" height="26" rx="13.0" fill="#7c5cff" stroke="#7c5cff" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="479.0" y="151" class="p" text-anchor="middle" fill="#d9d0ff">Approvals</text>
+<rect x="526" y="134" width="86" height="26" rx="13.0" fill="#7c5cff" stroke="#7c5cff" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="569.0" y="151" class="p" text-anchor="middle" fill="#d9d0ff">Exceptions</text>
+<rect x="618" y="134" width="78" height="26" rx="13.0" fill="#7c5cff" stroke="#7c5cff" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="657.0" y="151" class="p" text-anchor="middle" fill="#d9d0ff">Analytics</text>
+<rect x="702" y="134" width="66" height="26" rx="13.0" fill="#7c5cff" stroke="#7c5cff" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="735.0" y="151" class="p" text-anchor="middle" fill="#d9d0ff">Builder</text>
+<rect x="774" y="134" width="118" height="26" rx="13.0" fill="#7c5cff" stroke="#7c5cff" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="833.0" y="151" class="p" text-anchor="middle" fill="#d9d0ff">Policy simulator</text>
+<rect x="898" y="134" width="70" height="26" rx="13.0" fill="#7c5cff" stroke="#7c5cff" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="933.0" y="151" class="p" text-anchor="middle" fill="#d9d0ff">Vendors</text>
+<rect x="974" y="134" width="92" height="26" rx="13.0" fill="#7c5cff" stroke="#7c5cff" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="1020.0" y="151" class="p" text-anchor="middle" fill="#d9d0ff">Integrations</text>
+<rect x="1072" y="134" width="82" height="26" rx="13.0" fill="#7c5cff" stroke="#7c5cff" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="1113.0" y="151" class="p" text-anchor="middle" fill="#d9d0ff">Audit trail</text>
+<path d="M450 174 L450 192" stroke="#7f8bb8" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+<rect x="40" y="196" width="1120" height="44" rx="12" fill="#151d3b" stroke="#7c5cff" stroke-opacity="0.55"/>
+<text x="60" y="223" class="t">Next.js 16 · React 19</text>
+<text x="250" y="223" class="s">App Router UI · /api/* proxy · /api/health · starts and supervises the Python process</text>
+<path d="M450 240 L450 258" stroke="#7f8bb8" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+<rect x="40" y="262" width="850" height="570" rx="20" fill="#0f1630" stroke="#22d3c5" stroke-opacity="0.6" stroke-width="1.5"/>
+<text x="62" y="290" class="t">FastAPI · Python 3.11</text>
+<text x="62" y="318" class="h">BUSINESS FUNCTIONS</text>
+<rect x="62" y="328" width="262" height="82" rx="12" fill="#151d3b" stroke="#7c5cff" stroke-opacity="0.55"/>
+<rect x="62" y="340" width="4" height="58" rx="2" fill="#7c5cff"/>
+<text x="78" y="355" class="t">Procurement</text>
+<text x="78" y="375" class="s">12-step workflow written in code</text>
+<text x="78" y="392" class="s">request to purchase order</text>
+<rect x="334" y="328" width="262" height="82" rx="12" fill="#151d3b" stroke="#7c5cff" stroke-opacity="0.55"/>
+<rect x="334" y="340" width="4" height="58" rx="2" fill="#7c5cff"/>
+<text x="350" y="355" class="t">Company Sourcing</text>
+<text x="350" y="375" class="s">plain words to a shortlist of</text>
+<text x="350" y="392" class="s">recently funded companies</text>
+<rect x="606" y="328" width="262" height="82" rx="12" fill="#151d3b" stroke="#7c5cff" stroke-opacity="0.55"/>
+<rect x="606" y="340" width="4" height="58" rx="2" fill="#7c5cff"/>
+<text x="622" y="355" class="t">Expense · IT · Invoice</text>
+<text x="622" y="375" class="s">defined as data in the</text>
+<text x="622" y="392" class="s">Workflow Builder</text>
+<text x="62" y="436" class="h">WORKFLOW RUNTIME</text>
+<rect x="62" y="446" width="194" height="82" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity="0.55"/>
+<rect x="62" y="458" width="4" height="58" rx="2" fill="#22d3c5"/>
+<text x="78" y="473" class="t">Workflow engine</text>
+<text x="78" y="493" class="s">steps · states · conditions</text>
+<text x="78" y="510" class="s">retry · rewind · resume</text>
+<rect x="266" y="446" width="194" height="82" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity="0.55"/>
+<rect x="266" y="458" width="4" height="58" rx="2" fill="#22d3c5"/>
+<text x="282" y="473" class="t">Background runner</text>
+<text x="282" y="493" class="s">thread pool with database</text>
+<text x="282" y="510" class="s">leases · resumes on start</text>
+<rect x="470" y="446" width="194" height="82" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity="0.55"/>
+<rect x="470" y="458" width="4" height="58" rx="2" fill="#22d3c5"/>
+<text x="486" y="473" class="t">Exceptions</text>
+<text x="486" y="493" class="s">detect · classify · retry</text>
+<text x="486" y="510" class="s">resolve · escalate</text>
+<rect x="674" y="446" width="194" height="82" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity="0.55"/>
+<rect x="674" y="458" width="4" height="58" rx="2" fill="#22d3c5"/>
+<text x="690" y="473" class="t">Approvals</text>
+<text x="690" y="493" class="s">RBAC · separation of duties</text>
+<text x="690" y="510" class="s">one Action Center inbox</text>
+<text x="62" y="554" class="h">DECIDE (DETERMINISTIC)</text>
+<rect x="62" y="564" width="194" height="82" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity="0.55"/>
+<rect x="62" y="576" width="4" height="58" rx="2" fill="#22d3c5"/>
+<text x="78" y="591" class="t">Policy engine</text>
+<text x="78" y="611" class="s">rules stored as data</text>
+<text x="78" y="628" class="s">evaluated at run time</text>
+<rect x="266" y="564" width="194" height="82" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity="0.55"/>
+<rect x="266" y="576" width="4" height="58" rx="2" fill="#22d3c5"/>
+<text x="282" y="591" class="t">Vendor scoring</text>
+<text x="282" y="611" class="s">price · delivery · rating</text>
+<text x="282" y="628" class="s">reliability · warranty</text>
+<rect x="470" y="564" width="194" height="82" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity="0.55"/>
+<rect x="470" y="576" width="4" height="58" rx="2" fill="#22d3c5"/>
+<text x="486" y="591" class="t">Market benchmark</text>
+<text x="486" y="611" class="s">quote vs verified price</text>
+<text x="486" y="628" class="s">above or below tolerance</text>
+<rect x="674" y="564" width="194" height="82" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity="0.55"/>
+<rect x="674" y="576" width="4" height="58" rx="2" fill="#22d3c5"/>
+<text x="690" y="591" class="t">Decision engine</text>
+<text x="690" y="611" class="s">Level 1 auto · 2 review</text>
+<text x="690" y="628" class="s">3 human decides + trace</text>
+<text x="62" y="672" class="h">UNDERSTAND · EXPLAIN · MEASURE</text>
+<rect x="62" y="682" width="194" height="64" rx="12" fill="#151d3b" stroke="#f59e0b" stroke-opacity="0.55"/>
+<rect x="62" y="694" width="4" height="40" rx="2" fill="#f59e0b"/>
+<text x="78" y="709" class="t">Agents</text>
+<text x="78" y="729" class="s">LLM optional, rule fallback</text>
+<rect x="266" y="682" width="194" height="64" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity="0.55"/>
+<rect x="266" y="694" width="4" height="40" rx="2" fill="#22d3c5"/>
+<text x="282" y="709" class="t">Explanations</text>
+<text x="282" y="729" class="s">why a run did what it did</text>
+<rect x="470" y="682" width="194" height="64" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity="0.55"/>
+<rect x="470" y="694" width="4" height="40" rx="2" fill="#22d3c5"/>
+<text x="486" y="709" class="t">Analytics · simulator</text>
+<text x="486" y="729" class="s">savings estimate · replay</text>
+<rect x="674" y="682" width="194" height="64" rx="12" fill="#151d3b" stroke="#22d3c5" stroke-opacity="0.55"/>
+<rect x="674" y="694" width="4" height="40" rx="2" fill="#22d3c5"/>
+<text x="690" y="709" class="t">Audit trail</text>
+<text x="690" y="729" class="s">append-only, hash-chained</text>
+<rect x="62" y="762" width="806" height="56" rx="14" fill="#2a2110" stroke="#f59e0b" stroke-opacity="1" stroke-width="1.6"/>
+<text x="78" y="786" class="t" style="fill:#ffd27a">Tool layer</text>
+<text x="78" y="805" class="s" style="fill:#d9c08a">the only way out</text>
+<rect x="212" y="776" width="74" height="28" rx="14.0" fill="#f59e0b" stroke="#f59e0b" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="249.0" y="793" class="p" text-anchor="middle" fill="#ffe9b8">allow-list</text>
+<rect x="296" y="776" width="88" height="28" rx="14.0" fill="#f59e0b" stroke="#f59e0b" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="340.0" y="793" class="p" text-anchor="middle" fill="#ffe9b8">agent scope</text>
+<rect x="394" y="776" width="104" height="28" rx="14.0" fill="#f59e0b" stroke="#f59e0b" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="446.0" y="793" class="p" text-anchor="middle" fill="#ffe9b8">no destructive</text>
+<rect x="508" y="776" width="118" height="28" rx="14.0" fill="#f59e0b" stroke="#f59e0b" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="567.0" y="793" class="p" text-anchor="middle" fill="#ffe9b8">idempotency key</text>
+<rect x="636" y="776" width="98" height="28" rx="14.0" fill="#f59e0b" stroke="#f59e0b" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="685.0" y="793" class="p" text-anchor="middle" fill="#ffe9b8">credit budget</text>
+<rect x="744" y="776" width="86" height="28" rx="14.0" fill="#f59e0b" stroke="#f59e0b" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="787.0" y="793" class="p" text-anchor="middle" fill="#ffe9b8">audit event</text>
+<text x="920" y="290" class="h">ADAPTERS</text>
+<rect x="920" y="328" width="240" height="82" rx="12" fill="#151d3b" stroke="#34d399" stroke-opacity="0.55"/>
+<rect x="920" y="340" width="4" height="58" rx="2" fill="#34d399"/>
+<text x="936" y="355" class="t">Olostep</text>
+<text x="936" y="375" class="s">market price research</text>
+<text x="936" y="392" class="s">and vendor reputation</text>
+<rect x="1044.8" y="338" width="105.2" height="19" rx="9.5" fill="#34d399" stroke="#34d399" stroke-opacity="0.7" fill-opacity=".18"/>
+<text x="1097.4" y="351.5" class="g" text-anchor="middle" fill="#34d399">live with key</text>
+<rect x="920" y="446" width="240" height="82" rx="12" fill="#151d3b" stroke="#34d399" stroke-opacity="0.55"/>
+<rect x="920" y="458" width="4" height="58" rx="2" fill="#34d399"/>
+<text x="936" y="473" class="t">Crustdata</text>
+<text x="936" y="493" class="s">company · people · hiring</text>
+<text x="936" y="510" class="s">credit-budgeted</text>
+<rect x="1044.8" y="456" width="105.2" height="19" rx="9.5" fill="#34d399" stroke="#34d399" stroke-opacity="0.7" fill-opacity=".18"/>
+<text x="1097.4" y="469.5" class="g" text-anchor="middle" fill="#34d399">live with key</text>
+<rect x="920" y="564" width="240" height="82" rx="12" fill="#151d3b" stroke="#34d399" stroke-opacity="0.55"/>
+<rect x="920" y="576" width="4" height="58" rx="2" fill="#34d399"/>
+<text x="936" y="591" class="t">Email</text>
+<text x="936" y="611" class="s">Resend or SMTP</text>
+<text x="936" y="628" class="s">simulated otherwise</text>
+<rect x="1057.6" y="574" width="92.4" height="19" rx="9.5" fill="#34d399" stroke="#34d399" stroke-opacity="0.7" fill-opacity=".18"/>
+<text x="1103.8" y="587.5" class="g" text-anchor="middle" fill="#34d399">live if set</text>
+<rect x="920" y="682" width="240" height="136" rx="12" fill="#151d3b" stroke="#94a3b8" stroke-opacity="0.55"/>
+<rect x="920" y="694" width="4" height="112" rx="2" fill="#94a3b8"/>
+<text x="936" y="709" class="t">ERP · CRM · HR</text>
+<text x="936" y="729" class="s">Accounting · Vendor DB</text>
+<text x="936" y="746" class="s">Documents</text>
+<text x="936" y="763" class="s">FlowForge&#x27;s own systems,</text>
+<text x="936" y="780" class="s">stored in PostgreSQL</text>
+<rect x="1089.6" y="692" width="60.400000000000006" height="19" rx="9.5" fill="#94a3b8" stroke="#94a3b8" stroke-opacity="0.7" fill-opacity=".18"/>
+<text x="1119.8" y="705.5" class="g" text-anchor="middle" fill="#94a3b8">native</text>
+<path d="M868 790 H904 V369 H918" stroke="#f59e0b" stroke-width="2" fill="none" marker-end="url(#am)"/>
+<path d="M904 487 H918" stroke="#f59e0b" stroke-width="2" fill="none" marker-end="url(#am)"/>
+<path d="M904 605 H918" stroke="#f59e0b" stroke-width="2" fill="none" marker-end="url(#am)"/>
+<path d="M904 750 H918" stroke="#f59e0b" stroke-width="2" fill="none" marker-end="url(#am)"/>
+<path d="M450 832 L450 852" stroke="#7f8bb8" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+<rect x="40" y="856" width="1120" height="86" rx="18" fill="#0f1630" stroke="#60a5fa" stroke-opacity="0.7" stroke-width="1.5"/>
+<text x="62" y="884" class="t">PostgreSQL 16</text>
+<text x="190" y="884" class="s">Alembic migrations · data scoped by organisation</text>
+<rect x="62" y="900" width="80" height="26" rx="13.0" fill="#60a5fa" stroke="#60a5fa" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="102.0" y="917" class="p" text-anchor="middle" fill="#bcd6ff">requests</text>
+<rect x="152" y="900" width="86" height="26" rx="13.0" fill="#60a5fa" stroke="#60a5fa" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="195.0" y="917" class="p" text-anchor="middle" fill="#bcd6ff">workflows</text>
+<rect x="248" y="900" width="86" height="26" rx="13.0" fill="#60a5fa" stroke="#60a5fa" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="291.0" y="917" class="p" text-anchor="middle" fill="#bcd6ff">approvals</text>
+<rect x="344" y="900" width="90" height="26" rx="13.0" fill="#60a5fa" stroke="#60a5fa" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="389.0" y="917" class="p" text-anchor="middle" fill="#bcd6ff">exceptions</text>
+<rect x="444" y="900" width="76" height="26" rx="13.0" fill="#60a5fa" stroke="#60a5fa" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="482.0" y="917" class="p" text-anchor="middle" fill="#bcd6ff">policies</text>
+<rect x="530" y="900" width="74" height="26" rx="13.0" fill="#60a5fa" stroke="#60a5fa" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="567.0" y="917" class="p" text-anchor="middle" fill="#bcd6ff">vendors</text>
+<rect x="614" y="900" width="122" height="26" rx="13.0" fill="#60a5fa" stroke="#60a5fa" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="675.0" y="917" class="p" text-anchor="middle" fill="#bcd6ff">tool_executions</text>
+<rect x="746" y="900" width="104" height="26" rx="13.0" fill="#60a5fa" stroke="#60a5fa" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="798.0" y="917" class="p" text-anchor="middle" fill="#bcd6ff">audit_events</text>
+<rect x="860" y="900" width="96" height="26" rx="13.0" fill="#60a5fa" stroke="#60a5fa" stroke-opacity="0.7" fill-opacity=".14"/>
+<text x="908.0" y="917" class="p" text-anchor="middle" fill="#bcd6ff">integrations</text>
+<text x="1160" y="966" class="s" text-anchor="end">Without their keys, Olostep, Crustdata and email run simulated and are labelled so.</text>
 </svg>
