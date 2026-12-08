@@ -1,6 +1,6 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.api import serializers as ser
 from app.core.db import get_db
@@ -44,7 +44,8 @@ def list_workflows(status: str | None = None, function: str | None = None, q: st
             conds.append(Workflow.id == int(q.strip()[3:]) - 1000)
         query = query.filter(or_(*conds))
     total = query.count()
-    rows = query.order_by(Workflow.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
+    rows = (query.options(selectinload(Workflow.steps))  # one query for every row's steps, not one per row
+            .order_by(Workflow.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all())
     pend = dict(db.query(Approval.workflow_id, func.count()).filter(Approval.status == "pending",
                                                                      Approval.workflow_id.in_([w.id for w in rows] or [0]))
                 .group_by(Approval.workflow_id).all())
