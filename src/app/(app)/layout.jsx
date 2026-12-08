@@ -1,13 +1,16 @@
 "use client";
-import { Blocks, Boxes, ChartNoAxesColumn, ChevronDown, ChevronsLeft, ChevronsRight, CircleCheckBig, Inbox, LayoutDashboard, LogOut, Menu as MenuIcon, Plug, Scale, ScrollText, Store, TriangleAlert, Workflow, X } from "lucide-react";
+import { Blocks, Boxes, Building2, ChartNoAxesColumn, ChevronDown, ChevronsLeft, ChevronsRight, CircleCheckBig, FilePlus2, FlaskConical, Inbox, LayoutDashboard, LogOut, Menu as MenuIcon, PanelLeft, Plug, Scale, ScrollText, Search, Store, TriangleAlert, Workflow, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import AuthProvider, { useAuth } from "@/components/AuthProvider";
 import { Avatar, Dot, ErrorState, Spinner, cn } from "@/components/ui";
 import { Menu, ToastProvider, Tooltip } from "@/components/overlay";
 import { useApi } from "@/lib/hooks";
 import { availableDemoRoles, roleCanAccessPath } from "@/lib/demo-roles.mjs";
+import CommandPalette, { Kbd, shortcutLabel } from "@/components/CommandPalette";
+import ThemeToggle, { THEME_OPTIONS } from "@/components/ThemeToggle";
+import { setPreference } from "@/lib/theme";
 
 const GROUPS = [
   { key: "workspace", label: "Workspace", items: [
@@ -60,6 +63,7 @@ function Shell({ children }) {
   // Read once, lazily. The shell only renders after the session loads (a spinner shows until then), so this never affects hydration.
   const [collapsed, setCollapsed] = useState(() => typeof window !== "undefined" && !!store("ff.nav.collapsed"));
   const [closed, setClosed] = useState(() => (typeof window !== "undefined" && store("ff.nav.closed")) || {});
+  const [palette, setPalette] = useState(false);
   const summary = useApi(user ? "/dashboard/summary" : null, { interval: 6000 });
   const m = summary.data?.metrics;
   const systems = summary.data?.integrations || [];
@@ -67,6 +71,21 @@ function Shell({ children }) {
 
   const toggleCollapsed = () => setCollapsed((c) => { store("ff.nav.collapsed", !c); return !c; });
   const toggleGroup = (k) => setClosed((c) => { const n = { ...c, [k]: !c[k] }; store("ff.nav.closed", n); return n; });
+
+  // Only real destinations and actions, filtered by the same permissions the sidebar and the API use.
+  const commands = useMemo(() => {
+    if (!user) return [];
+    const pages = GROUPS.flatMap((g) => g.items.filter((n) => !n.perm || can(n.perm)).map((n) => ({ id: n.href, label: n.label, group: "Go to", icon: n.icon, href: n.href, keywords: [g.label] })));
+    const actions = [
+      can("requests:create") && { id: "new-request", label: "New procurement request", icon: FilePlus2, href: "/functions/procurement", keywords: ["purchase", "buy", "create"] },
+      can("workflows:operate") && { id: "sourcing", label: "Find companies with Crustdata", icon: Building2, href: "/functions/sourcing", keywords: ["sourcing", "startups", "search"] },
+      can("policies:write") && { id: "simulate", label: "Simulate a policy change", icon: FlaskConical, href: "/policies/simulator", keywords: ["what if", "replay"] },
+      { id: "sidebar", label: collapsed ? "Expand sidebar" : "Collapse sidebar", icon: PanelLeft, run: () => toggleCollapsed(), keywords: ["navigation"] },
+      ...THEME_OPTIONS.map((o) => ({ id: `theme-${o.key}`, label: `Theme: ${o.label}`, icon: o.icon, run: () => setPreference(o.key), keywords: ["appearance", "dark mode", "light mode"] })),
+      { id: "sign-out", label: "Sign out", icon: LogOut, run: () => logout(), keywords: ["log out"] },
+    ].filter(Boolean).map((a) => ({ ...a, group: "Actions" }));
+    return [...pages, ...actions];
+  }, [user, can, collapsed, logout]);
 
   const switchRoles = availableDemoRoles({ enabled: demoEnabled, roles: demoRoles });
   async function switchRole(role) {
@@ -134,7 +153,7 @@ function Shell({ children }) {
 
   return (
     <div className={cn("min-h-screen lg:grid", collapsed ? "lg:grid-cols-[64px_1fr]" : "lg:grid-cols-[236px_1fr]")} style={{ transition: "grid-template-columns .2s ease" }}>
-      <aside className={cn("fixed inset-y-0 left-0 z-40 flex w-[236px] flex-col bg-ink-900 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0", collapsed && "lg:w-16", open ? "translate-x-0" : "-translate-x-full")}>
+      <aside className={cn("fixed inset-y-0 left-0 z-40 ff-dark-panel flex w-[236px] flex-col border-r border-white/5 bg-ink-900 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0", collapsed && "lg:w-16", open ? "translate-x-0" : "-translate-x-full")}>
         <div className="flex items-center justify-between">
           <Logo collapsed={mini} />
           <button type="button" className="mr-3 rounded p-1 text-slate-400 hover:bg-white/10 lg:hidden" aria-label="Close navigation" onClick={() => setOpen(false)}><X className="size-4" /></button>
@@ -148,9 +167,9 @@ function Shell({ children }) {
           </button>
         </div>
       </aside>
-      {open && <div className="ff-overlay fixed inset-0 z-30 bg-slate-900/50 lg:hidden" onClick={() => setOpen(false)} aria-hidden />}
+      {open && <div className="ff-overlay fixed inset-0 z-30 bg-ink-950/60 lg:hidden" onClick={() => setOpen(false)} aria-hidden />}
       <div className="min-w-0">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white/85 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-surface/85 px-4 backdrop-blur sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button type="button" className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="Open navigation" onClick={() => setOpen(true)}><MenuIcon className="size-5" /></button>
             <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
@@ -158,7 +177,12 @@ function Shell({ children }) {
               {current && <>{orgName && <span className="hidden text-slate-300 sm:inline">/</span>}<span className="truncate font-medium text-slate-900">{current.label}</span></>}
             </nav>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+          <button type="button" onClick={() => setPalette(true)} aria-label={`Search and commands (${shortcutLabel()})`} aria-keyshortcuts="Control+K Meta+K"
+            className="flex h-8 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2 text-sm text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-700 md:w-56 md:px-2.5">
+            <Search className="size-4 shrink-0" aria-hidden /><span className="hidden min-w-0 flex-1 truncate text-left md:inline">Search or jump to…</span><Kbd className="hidden md:inline">{shortcutLabel()}</Kbd>
+          </button>
+          <ThemeToggle />
           {isDemo && <span className="hidden rounded-full border border-accent-100 bg-accent-50 px-2 py-1 text-xs font-medium capitalize text-accent-700 sm:inline">Demo · {user.role}</span>}
           {isDemo && demoEnabled && switchRoles.length > 0 && (
             <Menu label="Switch role" trigger={<span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">{switching ? "Switching…" : "Switch role"}<ChevronDown className="size-3.5" aria-hidden /></span>}
@@ -174,6 +198,7 @@ function Shell({ children }) {
           </div>
         </header>
         {switchError && <div role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700">{switchError}</div>}
+        <CommandPalette open={palette} onOpenChange={setPalette} commands={commands} canSearchWorkflows={can("workflows:read")} />
         <main key={`${pathname}:${user.role}`} className="ff-enter mx-auto max-w-[1320px] px-4 py-6 sm:px-6">{children}</main>
       </div>
     </div>

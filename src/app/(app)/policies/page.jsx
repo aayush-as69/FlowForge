@@ -133,7 +133,7 @@ export default function Policies() {
               </FilterBar>
               {groups.length > 1 && (
                 <nav aria-label="Policy categories" className="-mt-1 mb-4 flex gap-1.5 overflow-x-auto pb-1">
-                  {groups.map((g) => <a key={g.category} href={`#policy-${g.category}`} className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50">{g.title} <span className="tnum text-slate-500">{g.items.length}</span></a>)}
+                  {groups.map((g) => <a key={g.category} href={`#policy-${g.category}`} className="shrink-0 rounded-full bg-surface px-3 py-1 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50">{g.title} <span className="tnum text-slate-500">{g.items.length}</span></a>)}
                 </nav>
               )}
               {groups.length === 0 ? <Card><EmptyState title="No policies match" hint="Change the search or state filter." action={<Button size="sm" onClick={() => { setQ(""); setSt("all"); }}>Clear filters</Button>} /></Card> : (

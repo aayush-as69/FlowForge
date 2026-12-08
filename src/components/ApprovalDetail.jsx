@@ -145,7 +145,7 @@ export default function ApprovalDetail({ approval: a, onDone, ask }) {
       {!pending ? (
         <div className="rounded-md bg-slate-50 p-3 text-sm"><span className="font-medium">{a.decided_by}</span> ({a.decided_by_role}) <StatusBadge status={a.status} /> · {fmtDateTime(a.decided_at)}{a.decision_note && <p className="mt-1 text-slate-600">“{a.decision_note}”</p>}</div>
       ) : (
-        <div className="sticky bottom-0 -mx-1 space-y-2 border-t border-slate-200 bg-white/95 px-1 pb-1 pt-3 backdrop-blur">
+        <div className="sticky bottom-0 -mx-1 space-y-2 border-t border-slate-200 bg-surface/95 px-1 pb-1 pt-3 backdrop-blur">
           {blocked && <div className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">{a.cannot_decide_reason}</div>}
           <textarea className={cn(inputCls, "h-16 py-2")} aria-label="Decision note" placeholder={a.level === 3 ? "Written justification (required for Level 3 decisions)" : "Note (optional) — recorded in the audit trail"} value={note} onChange={(e) => setNote(e.target.value)} />
           {modifying && (

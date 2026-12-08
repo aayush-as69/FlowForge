@@ -38,8 +38,8 @@ export function AreaChart({ labels, series, height = 200, area = true, format = 
         onMouseLeave={() => setHover(null)}
         onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; setHover(Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1))))); }}>
         <defs>{series.map((s, k) => <linearGradient key={k} id={`${id}-${k}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={s.color || PALETTE[k]} stopOpacity=".22" /><stop offset="1" stopColor={s.color || PALETTE[k]} stopOpacity="0" /></linearGradient>)}</defs>
-        {ticks.map((t) => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="#e2e8f0" strokeDasharray="3 3" /><text x={L - 6} y={y(t) + 3} textAnchor="end" fontSize="10" fill="#94a3b8">{t}</text></g>)}
-        {labels.map((l, i) => i % every === 0 && <text key={i} x={x(i)} y={H - 6} textAnchor="middle" fontSize="10" fill="#94a3b8">{l}</text>)}
+        {ticks.map((t) => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className="stroke-slate-200" strokeDasharray="3 3" /><text x={L - 6} y={y(t) + 3} textAnchor="end" fontSize="10" className="fill-slate-400">{t}</text></g>)}
+        {labels.map((l, i) => i % every === 0 && <text key={i} x={x(i)} y={H - 6} textAnchor="middle" fontSize="10" className="fill-slate-400">{l}</text>)}
         {series.map((s, k) => {
           const c = s.color || PALETTE[k];
           const pts = s.values.map((v, i) => `${x(i)},${y(v)}`);
@@ -51,10 +51,10 @@ export function AreaChart({ labels, series, height = 200, area = true, format = 
             </g>
           );
         })}
-        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="#cbd5e1" />}
+        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} className="stroke-slate-300" />}
       </svg>
       {hover !== null && (
-        <div className="pointer-events-none absolute top-1 rounded-md bg-slate-900 px-2 py-1 text-xs text-white shadow-lg" style={{ left: `${(x(hover) / W) * 100}%`, transform: `translateX(${hover > n / 2 ? "-105%" : "5%"})` }}>
+        <div className="pointer-events-none absolute top-1 rounded-md bg-ink-950 px-2 py-1 text-xs text-white shadow-lg ring-1 ring-white/10" style={{ left: `${(x(hover) / W) * 100}%`, transform: `translateX(${hover > n / 2 ? "-105%" : "5%"})` }}>
           <div className="font-medium">{labels[hover]}</div>
           {series.map((s, k) => <div key={s.name} className="flex items-center gap-1.5"><span className="size-1.5 rounded-full" style={{ background: s.color || PALETTE[k] }} />{s.name}: <b className="tnum">{format(s.values[hover])}</b></div>)}
         </div>
@@ -78,7 +78,7 @@ export function BarChart({ data, height = 180, color = "#2563eb", format = (n) =
         ))}
       </div>
       <div className="mt-1 flex gap-1 text-xs text-slate-500">{data.map((d, i) => <span key={i} className="flex-1 truncate text-center">{data.length > 12 && i % 3 ? "" : d.label}</span>)}</div>
-      {hover !== null && <div className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 rounded-md bg-slate-900 px-2 py-1 text-xs text-white shadow-lg">{data[hover].label}: <b className="tnum">{format(data[hover].value)}</b></div>}
+      {hover !== null && <div className="pointer-events-none absolute -top-1 left-1/2 -translate-x-1/2 rounded-md bg-ink-950 px-2 py-1 text-xs text-white shadow-lg ring-1 ring-white/10">{data[hover].label}: <b className="tnum">{format(data[hover].value)}</b></div>}
     </div>
   );
 }
@@ -91,15 +91,15 @@ export function Donut({ data, size = 140, centre, label }) {
   return (
     <div className="flex flex-wrap items-center gap-5">
       <svg viewBox="0 0 140 140" width={size} height={size} role="img" aria-label={label || "Distribution"}>
-        <circle cx="70" cy="70" r={r} fill="none" stroke="#f1f5f9" strokeWidth="16" />
+        <circle cx="70" cy="70" r={r} fill="none" className="stroke-slate-100" strokeWidth="16" />
         {total > 0 && data.map((d, i) => {
           const len = (d.value / total) * c;
           const el = <circle key={d.label} cx="70" cy="70" r={r} fill="none" stroke={d.color || PALETTE[i % PALETTE.length]} strokeWidth="16" strokeDasharray={`${len} ${c - len}`} strokeDashoffset={-acc} transform="rotate(-90 70 70)" />;
           acc += len;
           return el;
         })}
-        <text x="70" y="68" textAnchor="middle" fontSize="22" fontWeight="600" fill="#0f172a">{centre ?? total}</text>
-        <text x="70" y="84" textAnchor="middle" fontSize="10" fill="#64748b">total</text>
+        <text x="70" y="68" textAnchor="middle" fontSize="22" fontWeight="600" className="fill-slate-900">{centre ?? total}</text>
+        <text x="70" y="84" textAnchor="middle" fontSize="10" className="fill-slate-500">total</text>
       </svg>
       <ul className="space-y-1.5 text-sm">
         {data.map((d, i) => <li key={d.label} className="flex items-center gap-2"><span className="size-2.5 rounded-sm" style={{ background: d.color || PALETTE[i % PALETTE.length] }} /><span className="text-slate-600">{d.label}</span><span className="tnum ml-auto pl-3 font-medium text-slate-900">{d.value}</span></li>)}
