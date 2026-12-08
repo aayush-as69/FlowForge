@@ -211,16 +211,24 @@ def test_routine_purchase_is_fully_autonomous(db, users):
 
 def test_vendor_unavailable_recovers_with_alternative_and_recalculation(db, users):
     wf = run_request(db, users, "Need 4 27-inch monitors for the platform team. Budget ₹1,40,000. Required by next Thursday.", ["vendor_unavailable"])
-    a = pending(db, wf)
-    if a is not None:  # manager approval for >₹50k; existing approval must cover the substituted vendor
-        approvals.decide(db, a, users["manager"], "approve", None, None)
-        engine.run(db, wf.id)
-        db.refresh(wf)
+    first = pending(db, wf)
+    assert first is not None  # manager approval for >₹50k, given for the first-choice vendor
+    approved_vendor = (wf.context or {})["selected"]["vendor_id"]
+    approvals.decide(db, first, users["manager"], "approve", None, None)
+    engine.run(db, wf.id)
+    db.refresh(wf)
+    # The approved vendor turned out to be unavailable and an alternative was picked. That approval was for a
+    # different vendor, so the substitute must be approved again before anything is ordered.
+    assert wf.context["selected"]["vendor_id"] != approved_vendor
+    second = pending(db, wf)
+    assert wf.status == "waiting_human" and second is not None and second.kind == "approval" and second.id != first.id
+    assert not db.query(PurchaseOrder).filter_by(workflow_id=wf.id, vendor_id=wf.context["selected"]["vendor_id"]).count()
+    approvals.decide(db, second, users["manager"], "approve", None, None)
+    engine.run(db, wf.id)
+    db.refresh(wf)
     exc = db.query(WorkflowException).filter_by(workflow_id=wf.id, code="VENDOR_UNAVAILABLE").one()
     assert exc.status == "auto_resolved" and "alternative" in exc.resolution.lower()
-    assert wf.status in ("completed", "waiting_human"), wf.error
-    if wf.status == "waiting_human":
-        assert pending(db, wf).kind == "approval"
+    assert wf.status == "completed", wf.error
 
 
 def test_policy_block_requires_admin_override(db, users):
