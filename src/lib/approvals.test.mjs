@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { amountOf, approvalTimeline, filterApprovals, needsNote, waitingHours } from "./approvals.js";
+import { amountOf, approvalTimeline, budgetOf, filterApprovals, needsNote, waitingHours } from "./approvals.js";
 
 const A = { id: 1, kind: "approval", level: 3, status: "pending", assigned_role: "admin", escalated: false, title: "Switches", requester: "Sneha", workflow_ref: "WF-1", created_at: "2026-12-05T10:00:00Z", supporting_data: { selected: { total: 360400 } } };
 
@@ -45,4 +45,11 @@ test("needsNote only for level 3 approve/reject/modify", () => {
   assert.equal(needsNote(A, "approve"), true);
   assert.equal(needsNote(A, "escalate"), false);
   assert.equal(needsNote({ ...A, level: 2 }, "reject"), false);
+});
+
+test("builder approvals show the amount and budget from their extracted fields", () => {
+  const a = { supporting_data: { fields: { amount: 48000, budget: 50000 }, flags: [] } };
+  assert.equal(amountOf(a), 48000);
+  assert.equal(budgetOf(a), 50000);
+  assert.equal(budgetOf({ supporting_data: { fields: { amount: 48000 } } }), null);
 });

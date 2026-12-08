@@ -1,6 +1,6 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
-from app.models import Approval, AuditEvent, Decision, PurchaseOrder, Request, Workflow, WorkflowException, WorkflowStep
+from app.models import Approval, AuditEvent, Decision, PurchaseOrder, Request, User, Workflow, WorkflowException, WorkflowStep
 
 DONE = {"completed", "resolved", "skipped"}
 
@@ -40,7 +40,7 @@ def ser_workflow(w: Workflow, steps: list[WorkflowStep] | None = None, pending: 
     return {
         "id": w.id, "ref": wf_ref(w.id), "title": w.title, "function_key": w.function_key, "status": w.status,
         "current_step": w.current_step_key, "progress": {"done": done, "total": len(steps)},
-        "requester": w.request.requester.name if w.request and w.request.requester else None,
+        "requester": requester_name(w),
         "amount": (w.context or {}).get("selected", {}).get("total"), "is_demo": w.is_demo, "pending_approvals": pending,
         "created_at": w.created_at, "started_at": w.started_at, "completed_at": w.completed_at, "error": w.error,
         "outcome": w.outcome,
@@ -62,10 +62,21 @@ def ser_exception(e: WorkflowException, wf: Workflow | None = None) -> dict:
     }
 
 
+def requester_name(wf: Workflow | None) -> str | None:
+    """Who asked for the work: the request's requester, or for a custom workflow with no request, whoever started it."""
+    if wf is None:
+        return None
+    if wf.request is not None:
+        return wf.request.requester.name if wf.request.requester else None
+    db = object_session(wf)
+    starter = db.get(User, wf.created_by) if db is not None and wf.created_by else None
+    return starter.name if starter else None
+
+
 def ser_approval(a: Approval, wf: Workflow | None = None) -> dict:
     return {
         "id": a.id, "workflow_id": a.workflow_id, "workflow_ref": wf_ref(a.workflow_id), "workflow_title": wf.title if wf else None,
-        "requester": wf.request.requester.name if wf and wf.request and wf.request.requester else None,
+        "requester": requester_name(wf),
         "exception_id": a.exception_id, "kind": a.kind, "level": a.level, "title": a.title, "summary": a.summary,
         "reason": a.reason, "recommendation": a.recommendation, "risk": a.risk, "risk_level": a.risk_level,
         "supporting_data": a.supporting_data, "options": a.options, "assigned_role": a.assigned_role, "status": a.status,
