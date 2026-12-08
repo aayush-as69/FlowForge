@@ -70,33 +70,38 @@ Email is real through Resend (`RESEND_API_KEY`) or SMTP (`SMTP_HOST`), and simul
 
 <div align="center">
 
-<img src="docs/assets/architecture.svg" alt="FlowForge architecture: browser, Next.js, FastAPI with workflow engine, policy, decisions, exceptions, approvals and audit, a guarded tool layer, adapters to Olostep, Crustdata, email and FlowForge-native systems of record, and PostgreSQL" width="100%">
+<img src="docs/assets/architecture.svg" alt="FlowForge architecture: Browser console to Next.js to FastAPI: business functions, workflow runtime, deterministic decision services, agents, explanations, analytics and audit, then a guarded tool layer to Olostep, Crustdata, email and FlowForge-native systems of record, all backed by PostgreSQL." width="100%">
 
 </div>
 
-### How a request flows
+### How a procurement request flows
 
 <sub>🟧 AI proposes &nbsp;·&nbsp; 🟩 deterministic code decides &nbsp;·&nbsp; 🟪 input / outcome &nbsp;·&nbsp; 🩷 a person &nbsp;·&nbsp; 🟥 failure handling</sub>
 
 ```mermaid
 flowchart TB
-    subgraph R1[" "]
+    subgraph R1["Gather the facts"]
     direction LR
-    IN(["💬 Request<br/>text or form"]):::io --> U["Understand<br/>extract fields"]:::ai
-    U --> P["Plan"]:::ai
-    P --> V["Policy check<br/>rules as data"]:::code
-    V --> C["Vendor compare<br/>price history"]:::code
+    IN(["💬 Request<br/>text or form"]):::io --> U["Understand<br/>extract + validate"]:::ai
+    U --> V["Policy check<br/>rules as data"]:::code
+    V --> C["Vendor evaluation<br/>scoring + price history"]:::code
     C --> M["Market check<br/>Olostep, best effort"]:::ai
     end
-    M --> D{{"Decision<br/>from facts + rule trace"}}:::code
-    D -- "Level 1" --> X["Execute<br/>PO · ERP · email"]:::code
+    R1 --> D{{"Decision<br/>from facts + rule trace"}}:::code
     D -- "Level 2 / 3" --> H(["👤 Human approval<br/>RBAC · separation of duties"]):::human
-    H --> X
-    X --> VF["Verify"]:::code --> OUT(["✅ Outcome<br/>full audit trail"]):::io
-    X -. "failure" .-> EX["Exception engine<br/>retry · resolve · escalate"]:::warn
-    EX -. "resume" .-> X
+    subgraph R2["Carry it out"]
+    direction LR
+    X["Purchase order<br/>availability · budget"]:::code --> E["ERP update<br/>post + commit spend"]:::code
+    E --> F["Fulfillment<br/>vendor · email"]:::code
+    F --> VF["Verification"]:::code --> OUT(["✅ Complete<br/>full audit trail"]):::io
+    end
+    D -- "Level 1" --> R2
+    H -- "approved" --> R2
+    R2 -. "failure" .-> EX["Exception engine<br/>retry · resolve · escalate"]:::warn
+    EX -. "resume" .-> R2
 
-    style R1 fill:none,stroke:none
+    style R1 fill:none,stroke:#8b98c9,stroke-dasharray:4 4,color:#8b98c9
+    style R2 fill:none,stroke:#8b98c9,stroke-dasharray:4 4,color:#8b98c9
     linkStyle default stroke:#8b98c9,stroke-width:2px
     classDef io fill:#1e1b4b,stroke:#7c5cff,color:#fff,stroke-width:2px
     classDef ai fill:#3b2a07,stroke:#f59e0b,color:#ffe9b8,stroke-width:2px
@@ -126,6 +131,13 @@ An agent never calls an external system directly. The tool layer (`backend/app/a
 | **Workflow engine** | `backend/app/workflows/engine.py` | Generic: steps, states, conditions, approvals, rewind, retry, resume |
 | **Procurement** | `backend/app/workflows/procurement.py` | The *only* procurement-specific code: handlers, exception specs, resolvers |
 | **Expense Approval, IT Access, Invoice Processing** | `backend/app/services/seed.py` (`DATA_FUNCTIONS`) | Functions with no code of their own: a function row plus a published builder spec (`spec.function_key`). Add another by adding a template and one line |
+| **Workflow Builder** | `backend/app/services/builder.py`, `builder_templates.py` | Turns a published spec into a runnable workflow |
+| **Company Sourcing** | `backend/app/workflows/sourcing.py` | Two steps: read the request, then find companies through Crustdata |
+| **Background runner** | `backend/app/services/runner.py` | Runs workflows on a thread pool with renewable database leases |
+| **Vendor scoring** | `backend/app/services/vendor_scoring.py` | Weighted comparison on price, delivery, rating, reliability, warranty and compliance |
+| **Approvals and Action Center** | `backend/app/services/approvals.py`, `api/action_center.py` | Approval actions, and one inbox for everything waiting on a person |
+| **Explanations and audit** | `backend/app/services/explain_workflow.py`, `audit.py` | Plain-language explanation from recorded facts; hash-chained audit events |
+| **Analytics and simulator** | `backend/app/services/analytics.py`, `policy_simulator.py` | Estimated savings from recorded activity; replays policy changes on past runs without writing |
 | **Policy engine** | `backend/app/services/policy_engine.py` | Pure functions over policy rows (`rule_type` + params) |
 | **Decisions** | `backend/app/decisions` | Level 1/2/3 autonomy with rule trace |
 | **Exceptions** | `backend/app/exceptions` | Detect, classify, retry, resolve, escalate |
