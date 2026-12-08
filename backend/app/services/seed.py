@@ -308,7 +308,9 @@ def seed_history(db: Session, count: int = 34) -> None:
                 wf = request_service.start_workflow(db, req, requester, step_delay=0)
                 wf_engine.run(db, wf.id)
                 _decide_all(db, wf, users, rng)
-            _spread_decisions(db, wf, rng, timedelta(hours=hours_ago) * 0.9)
+            # Draw the waits from the main sequence once per workflow, so how many approvals a run needed
+            # does not shift the rest of the seeded history.
+            _spread_decisions(db, wf, random.Random(rng.random()), timedelta(hours=hours_ago) * 0.9)
             _shift(db, wf, timedelta(hours=hours_ago))
             db.commit()
         _seed_inflight(db, users)

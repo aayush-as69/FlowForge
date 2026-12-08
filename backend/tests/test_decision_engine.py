@@ -45,12 +45,28 @@ def test_level3_human_decision_for_high_value_or_unapproved_vendor():
     assert decide(facts(amount=60_000, budget=50_000), report(), CFG).level == 3  # over budget
 
 
-def test_existing_grant_covers_substitution():
-    grant = {"role": "manager", "by": "Meera", "max_amount": 95_000}
-    d = decide(facts(amount=91_000, budget=100_000, grant=grant), report("manager"), CFG)
+def test_existing_grant_covers_the_same_vendor_within_its_amount():
+    grant = {"role": "manager", "by": "Meera", "max_amount": 95_000, "vendor_id": 1}
+    d = decide(facts(amount=91_000, budget=100_000, vendor_id=1, grant=grant), report("manager"), CFG)
     assert d.level == 2 and d.approval_covered and not d.needs_human
-    d2 = decide(facts(amount=99_000, budget=100_000, grant=grant), report("manager"), CFG)
+    d2 = decide(facts(amount=99_000, budget=100_000, vendor_id=1, grant=grant), report("manager"), CFG)
     assert d2.needs_human
+
+
+def test_existing_grant_does_not_cover_a_different_vendor():
+    grant = {"role": "manager", "by": "Meera", "max_amount": 200_000, "vendor_id": 1}
+    d = decide(facts(amount=91_000, budget=100_000, vendor_id=2, grant=grant), report("manager"), CFG)
+    assert not d.approval_covered and d.needs_human
+    assert any("different vendor" in t["detail"] for t in d.trace if t["rule"] == "existing_approval_grant")
+    # a grant that never named a vendor covers nothing
+    d2 = decide(facts(amount=91_000, budget=100_000, vendor_id=1, grant={**grant, "vendor_id": None}), report("manager"), CFG)
+    assert d2.needs_human
+
+
+def test_simulated_market_research_is_not_described_as_live():
+    d = decide(facts(market_flag=False, market_live=False), report(), CFG)
+    detail = next(t["detail"] for t in d.trace if t["rule"] == "market_evidence")
+    assert "simulated" in detail and "Live" not in detail
 
 
 def test_rules_are_configurable():

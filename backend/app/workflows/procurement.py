@@ -199,7 +199,9 @@ def market_check(sctx: StepContext) -> StepResult:
 
 def _market_facts(ctx: dict) -> dict:
     m = ctx.get("market")
-    return {"market_flag": bool(m.get("flag")), "market_reason": m.get("reason")} if m and m.get("status") == "researched" else {}
+    if not (m and m.get("status") == "researched"):
+        return {}
+    return {"market_flag": bool(m.get("flag")), "market_reason": m.get("reason"), "market_live": m.get("engine") == "olostep"}
 
 
 def decision_step(sctx: StepContext) -> StepResult:
@@ -217,7 +219,7 @@ def decision_step(sctx: StepContext) -> StepResult:
     cfg = DecisionConfig.from_policies(policies)
     result = decide({"amount": sel["total"], "budget": r.budget, "vendor_approved": sel["approved"],
                      "price_delta_pct": sel["price_delta_pct"], "anomaly_accepted": bool(ov.get("accept_price_anomaly")),
-                     "grant": ctx.get("grant"), **_market_facts(ctx)}, report, cfg)
+                     "vendor_id": sel["vendor_id"], "grant": ctx.get("grant"), **_market_facts(ctx)}, report, cfg)
     label = f"Level {result.level} — {result.outcome.replace('_', ' ')}"
     sctx.db.add(Decision(workflow_id=sctx.workflow.id, step_id=sctx.step.id, kind="autonomy", level=result.level,
                          outcome=result.outcome, reason="; ".join(result.reasons), rule_trace=result.trace,
@@ -333,7 +335,8 @@ def verification(sctx: StepContext) -> StepResult:
 
     check("ERP reference recorded", bool(po.erp_ref), po.erp_ref or "missing")
     check("Accounting commitment recorded", bool(po.accounting_ref), po.accounting_ref or "missing")
-    covered = bool(ctx.get("grant")) and po.total <= ctx["grant"]["max_amount"]
+    grant = ctx.get("grant") or {}
+    covered = bool(grant) and po.total <= grant["max_amount"] and grant.get("vendor_id") == po.vendor_id
     check("Spend within budget or explicitly approved", po.total <= (r.budget or 0) or covered,
           f"{inr(po.total)} vs budget {inr(r.budget)}")
     if r.required_date and po.expected_delivery:
@@ -422,7 +425,8 @@ def alternative_vendor_resolver(sctx: StepContext, fe: FlowException) -> Resolve
     best = max(candidates, key=lambda o: o["score"])
     return ResolverResult(
         True, f"Approved alternative {best['name']} found at {inr(best['total'])}; recalculating price, re-running policy checks and decision",
-        patch={"overrides": {**ov, "forced_vendor_id": best["vendor_id"]}, "excluded_vendor_ids": sorted(excluded)},
+        # The substitute was never approved by a person, so any earlier approval no longer applies.
+        patch={"overrides": {**ov, "forced_vendor_id": best["vendor_id"]}, "excluded_vendor_ids": sorted(excluded), "grant": None},
         rewind_to="vendor_evaluation", data={"alternative": best["name"]})
 
 

@@ -189,3 +189,25 @@ def test_other_organisations_cannot_see_or_run_definitions(db, users):
     assert other.post(f"/api/builder/definitions/{d['id']}/run", json={"text": "x"}).status_code == 404
     assert other.get("/api/builder/definitions").json()["items"] == []
     assert db.query(Workflow).count() == 0
+
+
+def test_a_rule_that_flags_for_approval_needs_an_approval_step_after_it():
+    no_approval = copy.deepcopy(SIMPLE)
+    no_approval["steps"] = [s for s in no_approval["steps"] if s["type"] != "approval"]
+    problems = builder.validate_spec(no_approval)
+    assert any("no approval step follows" in p for p in problems), problems
+    # an approval step placed before the rule does not consume the flag
+    before = copy.deepcopy(SIMPLE)
+    before["steps"] = [before["steps"][0], {**before["steps"][2], "when": "always"}, before["steps"][1], before["steps"][3]]
+    assert any("no approval step follows" in p for p in builder.validate_spec(before))
+    # blocking rules need no approval step
+    blocking = copy.deepcopy(no_approval)
+    blocking["steps"][1]["on_fail"] = "block"
+    assert builder.validate_spec(blocking) == []
+    assert builder.validate_spec(SIMPLE) == []
+
+
+def test_notify_subject_must_be_a_single_line():
+    spec = copy.deepcopy(SIMPLE)
+    spec["steps"][3].update(channel="email", subject="Hello\r\nBcc: x@example.com")
+    assert any("single line" in p for p in builder.validate_spec(spec))

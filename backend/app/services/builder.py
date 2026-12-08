@@ -84,6 +84,7 @@ def validate_spec(spec: Any) -> list[str]:
     problems: list[str] = []
     seen: set[str] = set()
     flagged_before = False
+    unconsumed_flag: str | None = None  # a rule that flags for approval with no approval step after it yet
     extracted = False
     for i, s in enumerate(steps, 1):
         where = f"step {i}"
@@ -117,6 +118,7 @@ def validate_spec(spec: Any) -> list[str]:
                 problems.append(f"{where}: on_fail must be 'approval' or 'block'")
             if s.get("on_fail") == "approval":
                 flagged_before = True
+                unconsumed_flag = unconsumed_flag or str(name or sid)
             if not isinstance(s.get("message", ""), str) or len(s.get("message", "")) > 300:
                 problems.append(f"{where}: message must be text (max 300 characters)")
         elif kind == "approval":
@@ -127,6 +129,7 @@ def validate_spec(spec: Any) -> list[str]:
                 problems.append(f"{where}: when must be 'always' or 'flagged'")
             elif when == "flagged" and not flagged_before:
                 problems.append(f"{where}: 'flagged' needs an earlier rule step that flags for approval")
+            unconsumed_flag = None
         elif kind == "notify":
             msg = s.get("message")
             if not isinstance(msg, str) or not msg.strip() or len(msg) > 300:
@@ -138,8 +141,14 @@ def validate_spec(spec: Any) -> list[str]:
                 to = s.get("to", "requester")
                 if to != "requester" and not (isinstance(to, str) and EMAIL_RE.match(to)):
                     problems.append(f"{where}: 'to' must be 'requester' or an email address")
-            if not isinstance(s.get("subject", ""), str) or len(s.get("subject", "")) > 150:
+            subject = s.get("subject", "")
+            if not isinstance(subject, str) or len(subject) > 150:
                 problems.append(f"{where}: subject must be text (max 150 characters)")
+            elif "\r" in subject or "\n" in subject:
+                problems.append(f"{where}: subject must be a single line")
+    if unconsumed_flag:
+        problems.append(f"rule '{unconsumed_flag}' flags cases for approval, but no approval step follows it: "
+                        "add an approval step after it, or set on_fail to 'block'")
     if steps and not problems:
         if not extracted:
             problems.append("add an 'extract' step so rules have fields to check")

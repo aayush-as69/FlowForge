@@ -6,7 +6,7 @@ from sqlalchemy import Date, case, cast, exists, func, select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
-from app.models import ApiMetric, Approval, AuditEvent, Integration, Workflow, WorkflowException
+from app.models import ApiMetric, Approval, AuditEvent, Integration, Request, Workflow, WorkflowException
 
 def _seconds_between(db: Session, start, end):
     """SQL expression for (end - start) in seconds, for both supported databases."""
@@ -35,7 +35,15 @@ ACTIVE = ("pending", "running", "waiting_human")
 OPEN_EXC = ("awaiting_review", "escalated", "failed", "open")
 
 
-def summary(db: Session, org_id: int) -> dict:
+def own_workflow_ids(db: Session, user):
+    """Select of the workflows a requester may open: those started from their own requests."""
+    return select(Workflow.id).join(Request, Request.id == Workflow.request_id).where(
+        Workflow.org_id == user.org_id, Request.requester_id == user.id)
+
+
+def summary(db: Session, org_id: int, user=None) -> dict:
+    """Org-wide counts for everyone; requesters see only their own workflows and their activity in the lists."""
+    own = own_workflow_ids(db, user) if user is not None and user.role == "requester" else None
     now = utcnow()
     start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
     active = db.query(Workflow).filter(Workflow.org_id == org_id, Workflow.status.in_(ACTIVE)).count()
@@ -58,11 +66,14 @@ def summary(db: Session, org_id: int) -> dict:
     series = [{"date": (start_of_day + timedelta(days=i - 6)).date().isoformat(),
                "completed": day_counts.get((start_of_day + timedelta(days=i - 6)).date().isoformat(), 0)} for i in range(7)]
 
-    active_rows = (db.query(Workflow).filter(Workflow.org_id == org_id, Workflow.status.in_(ACTIVE))
-                   .order_by(Workflow.created_at.desc()).limit(8).all())
-    recent = (db.query(AuditEvent, Workflow.title).outerjoin(Workflow, Workflow.id == AuditEvent.workflow_id)
-              .filter(AuditEvent.org_id == org_id, ~AuditEvent.action.like("tool.%"), ~AuditEvent.action.like("step.%"))
-              .order_by(AuditEvent.id.desc()).limit(14).all())
+    active_q = db.query(Workflow).filter(Workflow.org_id == org_id, Workflow.status.in_(ACTIVE))
+    recent_q = (db.query(AuditEvent, Workflow.title).outerjoin(Workflow, Workflow.id == AuditEvent.workflow_id)
+                .filter(AuditEvent.org_id == org_id, ~AuditEvent.action.like("tool.%"), ~AuditEvent.action.like("step.%")))
+    if own is not None:
+        active_q = active_q.filter(Workflow.id.in_(own))
+        recent_q = recent_q.filter(AuditEvent.workflow_id.in_(own))
+    active_rows = active_q.order_by(Workflow.created_at.desc()).limit(8).all()
+    recent = recent_q.order_by(AuditEvent.id.desc()).limit(14).all()
     exc_counts = dict(db.query(WorkflowException.status, func.count())
                       .join(Workflow, Workflow.id == WorkflowException.workflow_id).filter(Workflow.org_id == org_id)
                       .group_by(WorkflowException.status).all())
