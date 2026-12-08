@@ -35,11 +35,19 @@ def _price(typical=80000, delivery="olostep", verified=True):
     return {"delivery": delivery, "typical": typical, "low": typical * 0.9, "high": typical * 1.1, "verified": verified}
 
 
-def test_assess_flags_live_prices_above_market_only():
+def test_assess_flags_live_prices_outside_tolerance():
     live = market_benchmark.assess(110000, _price(), None, 25)
     assert live["verdict"] == "above_market" and live["flag"] is True and live["delta_pct"] == 37.5
     simulated = market_benchmark.assess(110000, _price(delivery="simulated"), None, 25)
     assert simulated["verdict"] == "above_market" and simulated["flag"] is False  # simulated evidence never changes outcomes
+
+
+def test_assess_flags_live_prices_below_market():
+    live = market_benchmark.assess(55000, _price(), None, 25)
+    assert live["verdict"] == "below_market" and live["flag"] is True and live["delta_pct"] == -31.2
+    assert market_benchmark.assess(55000, _price(delivery="simulated"), None, 25)["flag"] is False
+    edge = market_benchmark.assess(60000, _price(), None, 25)  # exactly at the tolerance
+    assert edge["verdict"] == "in_line" and edge["flag"] is False
 
 
 def test_assess_in_line_unverified_and_negative_signals():
@@ -168,6 +176,16 @@ def test_live_evidence_of_overpricing_escalates_to_human_review(db, users, live)
     decision = _step(db, wf, "decision").output
     assert decision["level"] == 2
     assert any(t["rule"] == "market_evidence" and t["matched"] for t in decision["trace"])
+
+
+def test_live_evidence_of_underpricing_escalates_to_human_review(db, users, live):
+    live.setattr(olostep, "OlostepClient",
+                 lambda: FakeClient({"low_price_inr": 800_000, "typical_price_inr": 900_000, "high_price_inr": 1_000_000}))
+    wf = run_request(db, users, ROUTINE)
+    step = _step(db, wf, "market_check")
+    assert step.output["assessment"]["verdict"] == "below_market" and step.output["flag"] is True
+    assert wf.status == "waiting_human"
+    assert _step(db, wf, "decision").output["level"] == 2
 
 
 def test_unavailable_research_is_skipped_and_workflow_completes(db, users, live):
