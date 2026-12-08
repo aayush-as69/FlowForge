@@ -83,6 +83,9 @@ config:
     curve: basis
     nodeSpacing: 18
     rankSpacing: 30
+    subGraphTitleMargin:
+      top: 6
+      bottom: 14
 ---
 flowchart TB
     WEB("🖥️ <b>Next.js 16 console</b><br/>Dashboard · Action Center · Workflows · Approvals · Builder · Analytics"):::web
