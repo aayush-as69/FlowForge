@@ -17,11 +17,11 @@ Browser ──► Next.js (App Router UI, /api/health, /api/* proxy) ──► F
 ```
 text or form ─► extraction ─► request ─► workflow ─► steps … ─► outcome
                 (LLM or rules)            │
-                                          ├─ understand  → plan → policy check → vendor comparison
+                                          ├─ ingest → understand → policy check → vendor evaluation
                                           ├─ market_check (Olostep, best effort)
                                           ├─ decision     → Level 1 auto · Level 2 review · Level 3 human decides
                                           ├─ approval     → waits for a person (waiting_human) → resumes
-                                          └─ execute → verify → complete   (an exception can interrupt any step)
+                                          └─ purchase order → ERP update → fulfillment → verification → complete   (an exception can interrupt any step)
 ```
 
 A request is claimed for execution with one conditional `UPDATE`, so two clicks or two workers cannot start it twice, and a
