@@ -71,7 +71,7 @@ const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "").repl
 
 function WorkflowCard({ w, admin, canRun, running, onRun }) {
   return (
-    <li className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,.04)] transition-shadow hover:shadow-md">
+    <li className="flex flex-col rounded-xl border border-slate-200 bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,.04)] transition-shadow hover:shadow-md">
       <div className="flex items-start gap-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-50 text-accent-700"><Workflow className="size-4.5" aria-hidden /></span>
         <div className="min-w-0 flex-1">
@@ -149,7 +149,7 @@ export default function BuilderHome() {
               {list.map((t) => {
                 const inUse = (items || []).some((w) => norm(w.key) === norm(t.key) || norm(w.name) === norm(t.name));
                 return (
-                <li key={t.key} className={cn("flex flex-col rounded-xl border border-dashed border-slate-300 bg-white/60 p-4")}>
+                <li key={t.key} className={cn("flex flex-col rounded-xl border border-dashed border-slate-300 bg-surface/60 p-4")}>
                   <div className="flex items-center justify-between gap-2 font-medium text-slate-900">{t.name}{inUse && <Badge tone="slate">Already in your workflows</Badge>}</div>
                   <p className="mt-0.5 text-sm text-slate-600">{t.description}</p>
                   <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">

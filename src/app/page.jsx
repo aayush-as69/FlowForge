@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import ThemeToggle from "@/components/ThemeToggle";
 
 const STAGES = ["Input", "Understand", "Plan", "Decide", "Execute", "Verify", "Resolve", "Outcome"];
 
@@ -28,8 +29,8 @@ const NEW = [
 
 export default function Landing() {
   return (
-    <div className="bg-white text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur">
+    <div className="bg-surface text-slate-900">
+      <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-surface/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5">
           <div className="flex items-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -39,11 +40,14 @@ export default function Landing() {
           <nav className="hidden items-center gap-6 text-sm text-slate-600 md:flex">
             <a href="#gap" className="hover:text-slate-900">The gap</a><a href="#example" className="hover:text-slate-900">Procurement</a><a href="#control" className="hover:text-slate-900">Human control</a><a href="#new" className="hover:text-slate-900">What’s new</a><a href="#benefits" className="hover:text-slate-900">Benefits</a>
           </nav>
-          <Link href="/login" className="rounded-md bg-ink-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-ink-800">Open the product</Link>
+          <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <Link href="/login" className="rounded-md bg-ink-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-ink-800 dark:bg-white dark:text-ink-950 dark:hover:bg-slate-900">Open the product</Link>
+          </div>
         </div>
       </header>
 
-      <section className="border-b border-slate-200 bg-gradient-to-b from-slate-50 to-white">
+      <section className="border-b border-slate-200 bg-gradient-to-b from-slate-50 to-surface">
         <div className="mx-auto max-w-6xl px-5 pb-14 pt-16 md:pt-24">
           <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-14">
             <div>
@@ -57,23 +61,23 @@ export default function Landing() {
               <div className="mt-12 flex flex-wrap items-center gap-2 text-xs lg:hidden">
                 {STAGES.map((s, i) => (
                   <span key={s} className="flex items-center gap-2">
-                    <span className={`rounded-md px-2.5 py-1.5 font-medium ring-1 ring-inset ${s === "Outcome" ? "bg-ink-900 text-white ring-ink-900" : "bg-white text-slate-700 ring-slate-300"}`}>{s}</span>
+                    <span className={`rounded-md px-2.5 py-1.5 font-medium ring-1 ring-inset ${s === "Outcome" ? "bg-ink-900 text-white ring-ink-900" : "bg-surface text-slate-700 ring-slate-300"}`}>{s}</span>
                     {i < STAGES.length - 1 && <span className="text-slate-300">→</span>}
                   </span>
                 ))}
               </div>
             </div>
-            <ol aria-label="How FlowForge runs a function" className="hidden rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:block">
+            <ol aria-label="How FlowForge runs a function" className="hidden rounded-xl border border-slate-200 bg-surface p-5 shadow-sm lg:block">
               {STAGES.map((s, i) => (
                 <li key={s} className="relative flex items-center gap-3 pb-3 last:pb-0">
                   {i < STAGES.length - 1 && <span aria-hidden className="absolute left-[11px] top-6 h-full w-px bg-slate-200" />}
-                  <span className={`relative grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ring-1 ring-inset ${s === "Outcome" ? "bg-ink-900 text-white ring-ink-900" : "bg-white text-slate-600 ring-slate-300"}`}>{i + 1}</span>
+                  <span className={`relative grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ring-1 ring-inset ${s === "Outcome" ? "bg-ink-900 text-white ring-ink-900" : "bg-surface text-slate-600 ring-slate-300"}`}>{i + 1}</span>
                   <span className={`text-sm ${s === "Outcome" ? "font-semibold text-slate-900" : "text-slate-700"}`}>{s}</span>
                 </li>
               ))}
             </ol>
           </div>
-          <figure className="mt-12 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10">
+          <figure className="mt-12 overflow-hidden rounded-xl border border-slate-200 bg-surface shadow-xl shadow-slate-900/10">
             <div className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-3 py-2" aria-hidden="true">
               <span className="size-2.5 rounded-full bg-slate-300" /><span className="size-2.5 rounded-full bg-slate-300" /><span className="size-2.5 rounded-full bg-slate-300" />
             </div>
@@ -114,12 +118,12 @@ export default function Landing() {
           <div>
             <div className="text-xs font-semibold uppercase tracking-wide text-accent-600">Procurement · live in the product</div>
             <h2 className="mt-2 text-2xl font-semibold tracking-tight">One sentence in. A verified purchase order out.</h2>
-            <blockquote className="mt-5 rounded-md border-l-4 border-accent-500 bg-white p-4 text-[15px] leading-relaxed text-slate-800 shadow-sm">“I need a laptop for a new employee joining next Monday. Budget is ₹1,00,000.”</blockquote>
+            <blockquote className="mt-5 rounded-md border-l-4 border-accent-500 bg-surface p-4 text-[15px] leading-relaxed text-slate-800 shadow-sm">“I need a laptop for a new employee joining next Monday. Budget is ₹1,00,000.”</blockquote>
             <p className="mt-4 text-sm text-slate-600">Every step below runs through the same workflow engine you can inspect in the product — states, decisions, exceptions and a full audit trail.</p>
           </div>
           <ol className="space-y-2">
             {EXAMPLE.map(([name, text, kind], i) => (
-              <li key={name} className="flex gap-3 rounded-md border border-slate-200 bg-white p-3">
+              <li key={name} className="flex gap-3 rounded-md border border-slate-200 bg-surface p-3">
                 <span className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold text-white ${kind === "exception" ? "bg-amber-500" : kind === "human" ? "bg-forge-500" : "bg-emerald-500"}`}>{i + 1}</span>
                 <div><div className="text-sm font-semibold">{name}{kind === "human" && <span className="ml-2 rounded bg-orange-50 px-1.5 py-0.5 text-xs font-semibold text-orange-700">HUMAN JUDGMENT</span>}{kind === "exception" && <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-700">EXCEPTION</span>}</div><div className="text-sm text-slate-600">{text}</div></div>
               </li>
@@ -160,15 +164,15 @@ export default function Landing() {
       <section id="benefits" className="border-t border-slate-200 bg-slate-50">
         <div className="mx-auto grid max-w-6xl gap-4 px-5 py-16 sm:grid-cols-2 lg:grid-cols-4">
           {[["Outcome ownership", "From request to verified delivery — not a chain of disconnected tasks."], ["Exceptions that recover", "Classify, retry, find alternatives, escalate. Workflows resume; they don’t die."], ["Controlled autonomy", "Three levels of execution, configurable policies and permission-bounded tools."], ["Audit by default", "Who did what, why, and what a human decided — for every action."]].map(([t, d]) => (
-            <div key={t} className="rounded-lg border border-slate-200 bg-white p-5"><div className="text-sm font-semibold">{t}</div><p className="mt-1.5 text-sm text-slate-600">{d}</p></div>
+            <div key={t} className="rounded-lg border border-slate-200 bg-surface p-5"><div className="text-sm font-semibold">{t}</div><p className="mt-1.5 text-sm text-slate-600">{d}</p></div>
           ))}
         </div>
       </section>
 
-      <section className="bg-ink-900 text-white">
+      <section className="ff-dark-panel border-t border-white/5 bg-ink-900 text-white">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-5 py-14 md:flex-row md:items-center">
           <div><h2 className="text-2xl font-semibold tracking-tight">See a function run itself in under three minutes.</h2><p className="mt-2 text-sm text-slate-400">Submit a request, watch the workflow execute, make the one human decision, read the audit trail.</p></div>
-          <Link href="/login" className="rounded-md bg-white px-5 py-3 text-sm font-semibold text-ink-900 hover:bg-slate-100">Open the product →</Link>
+          <Link href="/login" className="rounded-md bg-surface px-5 py-3 text-sm font-semibold text-ink-900 hover:bg-slate-100">Open the product →</Link>
         </div>
         <div className="border-t border-white/10 py-5 text-center text-xs text-slate-500">FlowForge · Automate the function. Not just the task. · Humans handle judgment. FlowForge handles the operational work.</div>
       </section>

@@ -46,11 +46,11 @@ export function Button({ variant = "secondary", size = "md", className, href, lo
   const base = "inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap";
   const sizes = { sm: "h-7 px-2.5 text-xs", md: "h-9 px-3.5 text-sm", lg: "h-11 px-5 text-sm" };
   const variants = {
-    primary: "bg-accent-600 text-white hover:bg-accent-700 shadow-sm",
-    secondary: "bg-white text-slate-800 ring-1 ring-inset ring-slate-300 hover:bg-slate-50",
-    danger: "bg-white text-red-700 ring-1 ring-inset ring-red-200 hover:bg-red-50",
+    primary: "bg-accent-600 text-white hover:bg-accent-700 shadow-sm dark:hover:bg-accent-500",
+    secondary: "bg-surface text-slate-800 ring-1 ring-inset ring-slate-300 hover:bg-slate-50",
+    danger: "bg-surface text-red-700 ring-1 ring-inset ring-red-200 hover:bg-red-50",
     success: "bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm",
-    dark: "bg-ink-900 text-white hover:bg-ink-800",
+    dark: "bg-ink-900 text-white hover:bg-ink-800 dark:bg-white dark:text-ink-950 dark:hover:bg-slate-900",
     ghost: "text-slate-600 hover:bg-slate-100",
   };
   const cls = cn(base, sizes[size], variants[variant], className);
@@ -68,7 +68,7 @@ export function Spinner({ className }) {
 }
 
 export function Card({ className, children, ...rest }) {
-  return <section className={cn("rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04)]", className)} {...rest}>{children}</section>;
+  return <section className={cn("rounded-lg border border-slate-200 bg-surface shadow-[0_1px_2px_rgba(15,23,42,.04)]", className)} {...rest}>{children}</section>;
 }
 
 export function CardHeader({ title, subtitle, action, className }) {
@@ -99,7 +99,7 @@ export function PageHeader({ title, subtitle, actions, eyebrow }) {
 export function Stat({ label, value, hint, tone = "slate", href }) {
   const tones = { slate: "text-slate-900", amber: "text-amber-700", red: "text-red-700", green: "text-emerald-700", blue: "text-accent-700" };
   const body = (
-    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,.04)] transition-colors hover:border-slate-300">
+    <div className="rounded-lg border border-slate-200 bg-surface px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,.04)] transition-colors hover:border-slate-300">
       <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
       <div className={cn("tnum mt-1 text-2xl font-semibold tracking-tight", tones[tone])}>{value}</div>
       {hint && <div className="mt-0.5 text-xs text-slate-500">{hint}</div>}
@@ -197,7 +197,7 @@ export function Pager({ page, pages, total, onPage }) {
   );
 }
 
-export const inputCls = "h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-base sm:text-sm text-slate-900 placeholder:text-slate-500 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/40";
+export const inputCls = "h-9 w-full rounded-md border border-slate-300 bg-surface px-2.5 text-base sm:text-sm text-slate-900 placeholder:text-slate-500 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/40";
 
 export function Field({ label, hint, error, children }) {
   return (
@@ -239,7 +239,7 @@ export function Segmented({ value, onChange, options, label }) {
     <div role="group" aria-label={label} className="inline-flex rounded-lg bg-slate-100 p-0.5">
       {options.map((o) => (
         <button key={o.key} type="button" aria-pressed={value === o.key} onClick={() => onChange(o.key)}
-          className={cn("flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors", value === o.key ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}>
+          className={cn("flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors", value === o.key ? "bg-surface text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}>
           {o.label}{o.count !== undefined && <span className="tnum text-xs text-slate-500">{o.count}</span>}
         </button>
       ))}

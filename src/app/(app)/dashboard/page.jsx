@@ -37,7 +37,7 @@ function Observability({ state }) {
       <CardHeader title="Observability" subtitle="Workflow execution, agent actions, retries, interventions and API health" action={<Button size="sm" variant="ghost" onClick={state.reload}><RefreshCw className="size-3.5" aria-hidden />Refresh</Button>} />
       <Async state={state} skeletonRows={3}>
         {(o) => (
-          <div className="grid gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-4 [&>div]:bg-white [&>div]:p-4">
+          <div className="grid gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-4 [&>div]:bg-surface [&>div]:p-4">
             <ObsGroup title="Workflow execution" rows={[
               [CircleCheckBig, "Completed", o.workflow_execution.completed, "text-emerald-600"],
               [CircleX, "Failed", o.workflow_execution.failed, "text-red-500"],
@@ -112,7 +112,7 @@ export default function Dashboard() {
           return (
             <div className="space-y-4">
               {can("approvals:read") && pending > 0 && (
-                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-4" role="status">
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 to-surface p-4" role="status">
                   <span className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700"><ClipboardCheck className="size-5" aria-hidden /></span>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-semibold text-amber-900">{pending} approval{pending === 1 ? "" : "s"} waiting on a human</div>

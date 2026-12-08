@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, CircleCheck, CircleAlert, Info } from "lucide-react";
+import { Check, X, CircleCheck, CircleAlert, Info } from "lucide-react";
 import { Button, cn } from "@/components/ui";
 
 /** Keeps a surface mounted for `ms` after it closes so its exit animation can play. */
@@ -48,9 +48,9 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   // `position: fixed`, which left the dialog centred in the page's full height, far below the visible screen.
   return createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center p-4" data-state={open ? "open" : "closed"}>
-      <div className="ff-overlay absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
+      <div className="ff-overlay absolute inset-0 bg-ink-950/60 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
-        className={cn("ff-pop relative flex max-h-[90vh] w-full flex-col rounded-xl bg-white shadow-2xl ring-1 ring-slate-200 focus:outline-none", width)}>
+        className={cn("ff-pop relative flex max-h-[90vh] w-full flex-col rounded-xl bg-surface shadow-2xl ring-1 ring-slate-200 focus:outline-none", width)}>
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div>
             <h2 id={titleId} className="text-base font-semibold text-slate-900">{title}</h2>
@@ -106,7 +106,7 @@ export function ToastProvider({ children }) {
         {items.map((t) => {
           const Icon = ICON[t.tone];
           return (
-            <div key={t.id} data-state={t.leaving ? "closed" : "open"} role={t.tone === "error" ? "alert" : "status"} className="ff-toast pointer-events-auto flex items-start gap-2.5 rounded-lg bg-white p-3 text-sm shadow-lg ring-1 ring-slate-200">
+            <div key={t.id} data-state={t.leaving ? "closed" : "open"} role={t.tone === "error" ? "alert" : "status"} className="ff-toast pointer-events-auto flex items-start gap-2.5 rounded-lg bg-surface p-3 text-sm shadow-lg ring-1 ring-slate-200">
               <Icon className={cn("mt-0.5 size-4 shrink-0", TONE[t.tone])} />
               <span className="flex-1 text-slate-800">{t.message}</span>
               <button type="button" aria-label="Dismiss" onClick={() => dismiss(t.id)} className="text-slate-400 hover:text-slate-700"><X className="size-3.5" /></button>
@@ -122,7 +122,7 @@ const NOOP = { success() {}, error() {}, info() {} };
 export const useToast = () => useContext(ToastCtx) || NOOP;
 
 // ---------------------------------------------------------------- dropdown menu + tooltip
-/** items: [{ label, onClick, href, danger, disabled, icon }]. Closes on outside click / Escape; arrow keys move between items. */
+/** items: [{ label, onClick, href, danger, disabled, icon, checked }]. `checked` (true/false) makes the item a radio choice. Closes on outside click / Escape; arrow keys move between items. */
 export function Menu({ trigger, items, align = "right", label = "Menu" }) {
   const [open, setOpen] = useState(false);
   const present = usePresence(open, 100);
@@ -134,7 +134,7 @@ export function Menu({ trigger, items, align = "right", label = "Menu" }) {
       if (e.key === "Escape") setOpen(false);
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        const f = [...box.current.querySelectorAll('[role=menuitem]:not([disabled])')];
+        const f = [...box.current.querySelectorAll('[role^=menuitem]:not([disabled])')];
         const i = f.indexOf(document.activeElement);
         f[(i + (e.key === "ArrowDown" ? 1 : -1) + f.length) % f.length]?.focus();
       }
@@ -147,12 +147,12 @@ export function Menu({ trigger, items, align = "right", label = "Menu" }) {
     <div className="relative inline-block" ref={box}>
       <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)} className="rounded-md focus-visible:outline-2">{trigger}</button>
       {present && (
-        <div role="menu" data-state={open ? "open" : "closed"} className={cn("ff-drop absolute z-40 mt-1 min-w-44 rounded-lg bg-white p-1 shadow-lg ring-1 ring-slate-200", align === "right" ? "right-0 origin-top-right" : "left-0 origin-top-left")}>
+        <div role="menu" data-state={open ? "open" : "closed"} className={cn("ff-drop absolute z-40 mt-1 min-w-44 rounded-lg bg-surface p-1 shadow-lg ring-1 ring-slate-200", align === "right" ? "right-0 origin-top-right" : "left-0 origin-top-left")}>
           {items.map((it) => (
-            <button key={it.label} role="menuitem" type="button" disabled={it.disabled}
+            <button key={it.label} role={it.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={it.checked} type="button" disabled={it.disabled}
               onClick={() => { setOpen(false); it.onClick?.(); }}
               className={cn("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm disabled:opacity-50 hover:bg-slate-50 focus-visible:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-500", it.danger ? "text-red-700" : "text-slate-700")}>
-              {it.icon && <it.icon className="size-4 opacity-70" />}{it.label}
+              {it.icon && <it.icon className="size-4 opacity-70" />}<span className="flex-1">{it.label}</span>{it.checked && <Check className="size-3.5 text-accent-600" aria-hidden />}
             </button>
           ))}
         </div>
@@ -167,7 +167,7 @@ export function Tooltip({ text, children, side = "right" }) {
   return (
     <span className="group/tt relative inline-flex">
       {children}
-      <span role="tooltip" className={cn("pointer-events-none absolute z-50 hidden whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs text-white shadow-lg group-hover/tt:block group-focus-within/tt:block", pos)}>{text}</span>
+      <span role="tooltip" className={cn("pointer-events-none absolute z-50 hidden whitespace-nowrap rounded-md bg-ink-950 px-2 py-1 text-xs text-white shadow-lg ring-1 ring-white/10 group-hover/tt:block group-focus-within/tt:block", pos)}>{text}</span>
     </span>
   );
 }
