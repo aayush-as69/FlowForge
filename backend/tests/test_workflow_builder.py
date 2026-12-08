@@ -211,3 +211,36 @@ def test_notify_subject_must_be_a_single_line():
     spec = copy.deepcopy(SIMPLE)
     spec["steps"][3].update(channel="email", subject="Hello\r\nBcc: x@example.com")
     assert any("single line" in p for p in builder.validate_spec(spec))
+
+
+def _admin_only_flow(admin):
+    spec = copy.deepcopy(SIMPLE)
+    spec["steps"][2]["role"] = "admin"  # e.g. "finance sign-off" with no finance role, so only an admin can decide
+    tests = [TESTS[0], {**TESTS[1], "expect": {"outcome": "approval", "role": "admin"}}]
+    return _published(admin, spec=spec, tests=tests, name="Admin sign-off")
+
+
+def test_the_only_admin_can_approve_a_run_they_started_and_it_is_recorded_as_self_approval(db, users):
+    admin = client_for("admin")
+    d = _admin_only_flow(admin)
+    held = admin.post(f"/api/builder/definitions/{d['id']}/run", json={"fields": {"amount": 48000}}).json()
+    a = admin.get("/api/approvals").json()["items"][0]
+    assert a["can_decide"] is True and a["requester"] == users["admin"].name  # no longer "—"
+    assert admin.post(f"/api/approvals/{a['id']}/decision", json={"action": "approve"}).status_code == 200
+    assert admin.get(f"/api/workflows/{held['id']}").json()["status"] == "completed"
+    ev = db.query(AuditEvent).filter(AuditEvent.action == "approval.decided", AuditEvent.workflow_id == held["id"]).one()
+    assert ev.output["self_approval"] is True and ev.reason.startswith("Self-approval")
+
+
+def test_separation_of_duties_still_applies_when_another_admin_exists(db, users):
+    from tests.helpers import add_user
+
+    admin = client_for("admin")
+    d = _admin_only_flow(admin)
+    pw = add_user(db, org_id=users["admin"].org_id, email="second.admin@flowforge.demo", role="admin")
+    admin.post(f"/api/builder/definitions/{d['id']}/run", json={"fields": {"amount": 48000}})
+    a = admin.get("/api/approvals").json()["items"][0]
+    assert a["can_decide"] is False
+    assert admin.post(f"/api/approvals/{a['id']}/decision", json={"action": "approve"}).status_code == 403
+    other = client_for("second.admin@flowforge.demo", pw)
+    assert other.post(f"/api/approvals/{a['id']}/decision", json={"action": "approve"}).status_code == 200

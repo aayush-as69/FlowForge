@@ -7,15 +7,20 @@ const TIME = (v) => {
   return Number.isNaN(t) ? 0 : t;
 };
 
-/** The order value being approved: the recommended offer's total, else the top-ranked offer's total, else null. */
+/** The order value being approved: the recommended offer's total, else the top-ranked offer's, else a builder workflow's amount. */
 export function amountOf(a) {
   const sd = a?.supporting_data || {};
   if (typeof sd.selected?.total === "number") return sd.selected.total;
   const top = (sd.offers || []).find((o) => o.rank === 1 && typeof o.total === "number");
-  return top ? top.total : null;
+  if (top) return top.total;
+  return typeof sd.fields?.amount === "number" ? sd.fields.amount : null; // builder workflows carry extracted fields
 }
 
-export const budgetOf = (a) => (typeof a?.supporting_data?.budget === "number" ? a.supporting_data.budget : null);
+export function budgetOf(a) {
+  const sd = a?.supporting_data || {};
+  if (typeof sd.budget === "number") return sd.budget;
+  return typeof sd.fields?.budget === "number" ? sd.fields.budget : null;
+}
 
 /** Hours an approval has been waiting (pending) or took (decided). */
 export function waitingHours(a, now = Date.now()) {
