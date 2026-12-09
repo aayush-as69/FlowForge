@@ -68,8 +68,7 @@ def requester_name(wf: Workflow | None) -> str | None:
         return None
     if wf.request is not None:
         return wf.request.requester.name if wf.request.requester else None
-    db = object_session(wf)
-    starter = db.get(User, wf.created_by) if db is not None and wf.created_by else None
+    starter = object_session(wf).get(User, wf.created_by) if wf.created_by else None
     return starter.name if starter else None
 
 
