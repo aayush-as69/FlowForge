@@ -56,28 +56,20 @@ def can_decide(user, approval: Approval, workflow: Workflow) -> str | None:
         # Applies to every role, administrators included: nobody approves their own purchase.
         if req is not None and req.requester_id == user.id:
             return "Separation of duties: you cannot decide on your own request."
-        if is_self_approval(user, approval, workflow) is False:
+        # Separation of duties applies only when it can be met: if the starter is the only active user with
+        # enough authority (e.g. the single admin), blocking them would leave the workflow waiting forever.
+        if is_self_approval(user, approval, workflow) and _someone_else_can_decide(user, approval):
             return "Separation of duties: you cannot decide on a workflow you started."
     return None
 
 
-def is_self_approval(user, approval: Approval, workflow: Workflow) -> bool | None:
-    """For a custom workflow (no request) the user started: True when they may still decide it, False when
-    someone else must. None when it isn't their own custom workflow.
-
-    Separation of duties applies only when it can be met. If the starter is the only active user with enough
-    authority (for example the organisation's single admin), blocking them would leave the workflow waiting
-    forever, so they may decide and the decision is recorded as a self-approval.
-    """
-    if approval.kind == "exception_review" or workflow.request is not None or workflow.created_by != user.id:
-        return None
-    return not _someone_else_can_decide(user, approval)
+def is_self_approval(user, approval: Approval, workflow: Workflow) -> bool:
+    """The user is deciding a custom workflow (one with no request) that they started themselves."""
+    return approval.kind != "exception_review" and workflow.request is None and workflow.created_by == user.id
 
 
 def _someone_else_can_decide(user, approval: Approval) -> bool:
     db = object_session(approval)
-    if db is None:
-        return True  # cannot check, so keep the strict rule
     roles = [r for r in ROLE_LADDER if ROLE_RANK[r] >= ROLE_RANK.get(approval.assigned_role, 99)]
     return db.query(User.id).filter(User.org_id == user.org_id, User.id != user.id, User.is_active.is_(True),
                                     User.role.in_(roles)).first() is not None
@@ -145,7 +137,7 @@ def decide(db, approval: Approval, user, action: str, note: str | None, modifica
     # Validate a 'modify' up front, before anything is changed: it must either be applied as chosen or refused.
     chosen = _validate_modification(db, approval, wf, exc, ctx, modification) if action == "modify" else None
 
-    self_approved = bool(is_self_approval(user, approval, wf))
+    self_approved = is_self_approval(user, approval, wf)
 
     def log_decision(outcome: str):
         db.add(Decision(workflow_id=wf.id, step_id=step.id if step else None, kind="human_decision" if approval.kind == "approval" else "exception_resolution",

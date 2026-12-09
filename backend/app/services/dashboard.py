@@ -35,7 +35,7 @@ ACTIVE = ("pending", "running", "waiting_human")
 OPEN_EXC = ("awaiting_review", "escalated", "failed", "open")
 
 
-def own_workflow_ids(db: Session, user):
+def own_workflow_ids(user):
     """Select of the workflows a requester may open: those started from their own requests."""
     return select(Workflow.id).join(Request, Request.id == Workflow.request_id).where(
         Workflow.org_id == user.org_id, Request.requester_id == user.id)
@@ -43,7 +43,7 @@ def own_workflow_ids(db: Session, user):
 
 def summary(db: Session, org_id: int, user=None) -> dict:
     """Org-wide counts for everyone; requesters see only their own workflows and their activity in the lists."""
-    own = own_workflow_ids(db, user) if user is not None and user.role == "requester" else None
+    own = own_workflow_ids(user) if user is not None and user.role == "requester" else None
     now = utcnow()
     start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
     active = db.query(Workflow).filter(Workflow.org_id == org_id, Workflow.status.in_(ACTIVE)).count()
