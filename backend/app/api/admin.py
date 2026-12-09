@@ -206,7 +206,7 @@ def get_function(key: str, db: Session = Depends(get_db), user=Depends(require("
          .order_by(WorkflowDefinitionRecord.version.desc()).first())
     recent_q = db.query(Workflow).filter(Workflow.org_id == user.org_id, Workflow.function_key == key)
     if user.role == "requester":  # requesters may only open their own workflows, so list only those
-        recent_q = recent_q.filter(Workflow.id.in_(dashboard.own_workflow_ids(db, user)))
+        recent_q = recent_q.filter(Workflow.id.in_(dashboard.own_workflow_ids(user)))
     recent = recent_q.order_by(Workflow.id.desc()).limit(10).all()
     definition = None
     if key == sourcing.FUNCTION_KEY:  # built in code, so it is not in the builder's table
