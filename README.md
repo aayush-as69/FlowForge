@@ -1,184 +1,178 @@
 <div align="center">
 
-# ⚒️ FlowForge
+<img src="public/flowforge-logo.svg" alt="FlowForge logo" width="88">
 
-### Automate the function. Not just the task.
+# FlowForge
 
-AI-native automation that takes a whole business function from first input to finished outcome: **Input → Understand → Plan → Decide → Execute → Verify → Resolve → Outcome**. Five functions ship: **Procurement** (code: a natural-language request becomes a validated, approved purchase order with a full audit trail), **Company Sourcing** (code: a request becomes a shortlist of recently funded companies from Crustdata) and **Expense Approval**, **IT Access Requests** and **Invoice Processing** (pure data: published Workflow Builder specs, with no Python module).
+**Automate the function. Not just the task.**
 
 [![CI](https://github.com/aayush-as69/FlowForge/actions/workflows/ci.yml/badge.svg)](https://github.com/aayush-as69/FlowForge/actions/workflows/ci.yml)
-![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)
-![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-Python%203.11-009688?logo=fastapi&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16.4-black?logo=nextdotjs)
+![React](https://img.shields.io/badge/React-19.2-61DAFB?logo=react&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.165-009688?logo=fastapi&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-38BDF8?logo=tailwindcss&logoColor=white)
-![License](https://img.shields.io/badge/license-MIT-green)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind-4.1-38BDF8?logo=tailwindcss&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+<img src="public/dashboard-preview-v2.webp" alt="FlowForge dashboard" width="900">
 
 </div>
 
 ---
 
-## ✨ Features
+## Table of contents
 
-### 🔄 Workflow engine
-- **Reusable engine** – steps, states (`pending`, `running`, `completed`, `failed`, `waiting_human`, `resolved`, `skipped`), conditional skips and persisted context
-- **Rewind, retry and resume** – interrupted workflows pick up where they left off after a restart
-- **Visual graph & step inspector** – watch each run progress and inspect every step's inputs and outputs
-- **Console pages** – Dashboard, Action Center, Functions, Workflows, Approval Center, Exceptions, Analytics, Vendors, Integrations, Policies, Audit Trail and the Workflow Builder (a visual canvas for defining functions as data)
+- [Overview](#overview)
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Architecture](#architecture)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Scripts and API](#scripts-and-api)
+- [Testing and CI](#testing-and-ci)
+- [Deployment](#deployment)
+- [Project structure](#project-structure)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [License](#license)
 
-### 🛒 Procurement (MVP function)
-- **Natural-language intake** – *"I need a laptop for a new employee joining next Monday. Budget is ₹1,00,000."* becomes a structured request
-- **Policy validation** – policy rows are interpreted at runtime, not hard-coded
-- **Vendor comparison** – quotes are compared against history to surface price anomalies
-- **Level 1 / 2 / 3 decisioning** – autonomy level chosen from facts, policy report and configurable thresholds, with a full rule trace:
-  - **Level 1** `auto_execute` – proceeds without human involvement
-  - **Level 2** `review` – a human reviews before it proceeds
-  - **Level 3** `human_decision` – a human makes the call
+## Overview
 
-### 🌐 Market Intelligence agent (Olostep)
-- **Live web research** – after vendors are compared, a `market_check` step uses [Olostep](https://olostep.com)'s Answers API to research the current market price of the requested item and the selected vendor's public reputation
-- **AI gathers evidence, code decides** – a price is only used if the cited page itself is opened and contains it (figures not found on any checked page are discarded, and ambiguous amounts are rejected); a deterministic benchmark (`MARKET_TOLERANCE_PCT`) compares them with the vendor's quote, and a flagged result raises the request to Level 2 review with the sources shown to the approver
-- **Safe by design** – read-only tools behind the existing allow-list (`market:read`), every call audited and idempotent, and if research is unavailable the workflow carries on. Without `OLOSTEP_API_KEY` the adapter is simulated from vendor catalogues and can never change an outcome
-- Full guide: [docs/OLOSTEP.md](docs/OLOSTEP.md)
+FlowForge is AI-native automation that takes a whole business function from first input to finished outcome:
+**Input → Understand → Plan → Decide → Execute → Verify → Resolve → Outcome**.
 
-### 🧲 Crustdata company search tool
-- **`crustdata.find_companies`** – an agent tool that finds companies by HQ city, funding round and recency (for example AI startups in San Francisco with a Series A in the last 12 months) and returns round size, headcount and founders' LinkedIn profiles, using a typed [Crustdata](https://docs.crustdata.com) client with retry and rate-limit handling
-- **Credit budget enforced** – every call has a per-call credit ceiling (`CRUSTDATA_MAX_CREDITS_PER_CALL`) and the organisation has a rolling 24-hour budget (`CRUSTDATA_DAILY_CREDITS`). Both are checked before anything is spent, and the call stops with `CREDIT_BUDGET_EXCEEDED` rather than overrun
-- **Audited like every tool** – scope `people_data:read` (not granted to the procurement agent unless a workflow opts in), idempotent replay with no second spend, and a `tool.crustdata.find_companies` audit event that records `credits_used`. Without `CRUSTDATA_API_KEY` it returns an empty, labelled result and never invents companies
-- **Contact enrichment with a cost preview** – `crustdata.preview_contact_cost` prices work emails / phones for chosen people (worst case, nothing called, nothing spent); `crustdata.enrich_contacts` (separate scope `people_data:contacts`) only runs when `approved_credits` covers that worst case and the organisation's daily budget has room, and unmatched people are free. CLI: `python backend/scripts/sf_ai_series_a.py --contacts` shows the price, `--approve-credits N` fetches
-- **Hiring-activity ranking** – `crustdata.rank_by_hiring` orders companies by job listings added in the latest window against the window before it (up / down / new), using one count-only `/job/search` `group_by` per 500 companies, so no listing rows are fetched. A count of 0 means no indexed postings, not that a company isn't hiring. CLI: `python backend/scripts/sf_ai_series_a.py --hiring`
-- **Company Sourcing function** – **Functions → Company Sourcing** runs `crustdata.find_companies` as a workflow, with the shortlist, credits used and audit trail on the run page
-- Full guide: [docs/CRUSTDATA.md](docs/CRUSTDATA.md)
+AI proposes (it extracts requests, drafts plans, gathers evidence and writes explanations). Deterministic code decides:
+auth, RBAC, policies, thresholds, budgets, workflow state and the audit trail are all enforced in Python. Humans step in
+only where a policy or the decision engine asks them to.
 
-### 🧯 Exceptions & humans in the loop
-- **Exception engine** – detect → classify → retry → auto-resolve → escalate to a human → record → resume
-- **Approval center** – approve, reject, modify or escalate, with RBAC and separation of duties
-- **Append-only audit trail** – every important action is recorded
+Five business functions ship today:
 
-### 🔐 Security
-- bcrypt + JWT sessions, role-based access control, database-backed login throttling
-- AI can only act through a registered **tool allow-list**; destructive tools (e.g. `accounting.release_payment`) are never granted
-- A password reset bumps the user's `session_version`, so every earlier session is rejected immediately
-- Request bodies are capped at 256 KB by counting streamed bytes, and stale login-throttle rows are purged with the other retention sweeps
+| Function | How it is defined | What it does |
+|---|---|---|
+| **Procurement** | Code (`backend/app/workflows/procurement.py`) | A natural-language request becomes a validated, approved purchase order with a full audit trail |
+| **Company Sourcing** | Code (`backend/app/workflows/sourcing.py`) | A request becomes a shortlist of recently funded companies from Crustdata |
+| **Expense Approval**, **IT Access Requests**, **Invoice Processing** | Data: published Workflow Builder specs (`DATA_FUNCTIONS` in `backend/app/services/seed.py`) | Run on the same engine with no Python module of their own |
 
-### 📬 Email delivery
-Email is real through Resend (`RESEND_API_KEY`) or SMTP (`SMTP_HOST`), and simulated and labelled otherwise. Resend sends carry an `Idempotency-Key`, so a retry within 24 hours is deduplicated. SMTP has no idempotency keys, so delivery is *at-least-once*: a crash after the server accepts a message and before the run is marked complete can send it twice. Details in [docs/SYSTEMS.md](docs/SYSTEMS.md#email).
+## Features
 
----
+### Workflow engine
+- **Reusable engine** with steps, states (`pending`, `running`, `completed`, `failed`, `waiting_human`, `resolved`, `skipped`), conditional skips and persisted context.
+- **Rewind, retry and resume.** Interrupted workflows pick up where they left off after a restart. A background runner executes them on a thread pool with renewable, database-backed leases.
+- **Visual graph and step inspector** to watch each run and inspect every step's inputs and outputs.
+- **Workflow Builder:** a visual canvas that defines functions as data. Drafts are editable, published versions are immutable, and publishing requires passing test cases.
 
-## 🏗️ Architecture
+### Procurement
+- **Natural-language intake:** *"I need a laptop for a new employee joining next Monday. Budget is ₹1,00,000."* becomes a structured request (LLM extraction with a rule-based fallback).
+- **Policy validation** from policy rows interpreted at runtime, not hard-coded.
+- **Vendor comparison** with weighted scoring (price, delivery, rating, reliability, warranty, compliance) and price-history anomaly detection.
+- **Level 1 / 2 / 3 decisioning** with a full rule trace:
+  - **Level 1** `auto_execute`: proceeds without human involvement
+  - **Level 2** `review`: a human reviews before it proceeds
+  - **Level 3** `human_decision`: a human makes the call
+
+### Market Intelligence (Olostep)
+- A `market_check` step uses [Olostep](https://olostep.com)'s Answers API to research the current market price of the item and the vendor's public reputation.
+- A price is used only if the cited page is opened and actually contains it. A deterministic benchmark (`MARKET_TOLERANCE_PCT`) compares it with the quote, and a flagged result raises the request to Level 2 with sources shown to the approver.
+- Read-only, behind the `market:read` scope, audited and idempotent. Without `OLOSTEP_API_KEY` it is simulated from vendor catalogues and can never change an outcome. See [docs/OLOSTEP.md](docs/OLOSTEP.md).
+
+### Company and people data (Crustdata)
+- **`crustdata.find_companies`** finds companies by HQ city, funding round and recency and returns round size, headcount and founders' LinkedIn profiles.
+- **Credit budgets enforced before spend:** a per-call ceiling (`CRUSTDATA_MAX_CREDITS_PER_CALL`) and a rolling 24-hour organisation budget (`CRUSTDATA_DAILY_CREDITS`). Over budget stops with `CREDIT_BUDGET_EXCEEDED`.
+- **Contact enrichment with a cost preview** (`crustdata.preview_contact_cost`, then `crustdata.enrich_contacts` under the separate `people_data:contacts` scope, only when `approved_credits` covers the worst case).
+- **Hiring-activity ranking** (`crustdata.rank_by_hiring`) using count-only job searches.
+- **Company Sourcing** runs `find_companies` as a workflow from **Functions → Company Sourcing**.
+- Without `CRUSTDATA_API_KEY` the tools return an empty, labelled result and never invent data. See [docs/CRUSTDATA.md](docs/CRUSTDATA.md).
+
+### Exceptions and humans in the loop
+- **Exception engine:** detect → classify → retry → auto-resolve → escalate → record → resume.
+- **Approval Center:** approve, reject, modify or escalate, with RBAC and separation of duties.
+- **Action Center:** one inbox for approvals, exceptions and failed workflows (overdue first).
+- **Append-only, hash-chained audit trail** with a verification endpoint.
+
+### Insight
+- **Analytics:** automation rate, human intervention, durations, approval latency, failure reasons and estimated savings (assumptions configurable through `ROI_*`).
+- **Policy simulator:** replays recorded workflows (or a what-if purchase) through the real policy and decision engines without writing anything.
+- **Plain-language explanations** of each run, built only from stored facts.
+
+### Systems of record and email
+- ERP, accounting, CRM, HR, vendor orders and document storage are **FlowForge-native systems backed by PostgreSQL** (not connections to SAP, Salesforce or Workday). Writes are keyed by natural identity, so retries never double-post. See [docs/SYSTEMS.md](docs/SYSTEMS.md).
+- Email is real through Resend (`RESEND_API_KEY`) or SMTP (`SMTP_HOST`) and simulated and labelled otherwise. Resend sends carry an `Idempotency-Key`; SMTP delivery is at-least-once.
+
+### Security
+- bcrypt + JWT cookie sessions, role-based access control (requester, auditor, approver, manager, admin) and database-backed login throttling.
+- AI acts only through a registered **tool allow-list**; destructive tools (e.g. `accounting.release_payment`) are never granted.
+- A password reset bumps the user's `session_version`, revoking every earlier session.
+- Request bodies are capped at 256 KB, cross-origin state-changing requests are rejected, and a per-request nonce CSP is set in `src/proxy.js`.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js 16.4 (App Router), React 19.2, Tailwind CSS 4.1, lucide-react, plain JavaScript/JSX |
+| Backend | Python 3.11, FastAPI 0.165, SQLAlchemy 2.1, Pydantic 2.14, Alembic 1.20, Uvicorn |
+| Auth | bcrypt 5, PyJWT 2.15 |
+| Database | PostgreSQL 16 (SQLite fallback for local development and tests) |
+| AI | Any OpenAI-compatible endpoint (optional; rule-based fallback without a key) |
+| External services (optional) | Olostep (web research), Crustdata (company/people data), Resend or SMTP (email) |
+| Tooling | ESLint 9, Node's built-in test runner with jsdom + Testing Library, pytest, Ruff |
+| Runtime | Node.js >= 20.9 (Docker image uses Node 22), Docker, Render Blueprint |
+
+## Architecture
+
+A single Next.js process serves the UI and `/api/health`, proxies every other `/api/*` call to FastAPI, and
+(through `src/instrumentation.js`) starts and supervises the Python backend. Set `FLOWFORGE_API_URL` to run the API
+as a separate service instead.
 
 ```mermaid
----
-config:
-  theme: base
-  fontFamily: "Segoe UI, Helvetica, Arial, sans-serif"
-  themeVariables:
-    fontFamily: "Segoe UI, Helvetica, Arial, sans-serif"
-    lineColor: "#8b98c9"
-    primaryTextColor: "#f8fafc"
-    titleColor: "#8b98c9"
-    edgeLabelBackground: "#312e81"
-  flowchart:
-    curve: basis
-    nodeSpacing: 18
-    rankSpacing: 30
-    subGraphTitleMargin:
-      top: 6
-      bottom: 14
----
 flowchart TB
-    WEB("🖥️ <b>Next.js 16 console</b><br/>Dashboard · Action Center · Workflows · Approvals · Builder · Analytics"):::web
+    WEB("Next.js 16 console<br/>Dashboard · Action Center · Workflows · Approvals · Builder · Analytics")
 
-    subgraph API["⚙️ FastAPI backend"]
+    subgraph API["FastAPI backend"]
         direction TB
         subgraph FN["Business functions"]
             direction LR
-            F1("🛒 <b>Procurement</b><br/>12-step workflow"):::fn ~~~ F2("🧲 <b>Company Sourcing</b><br/>funded companies"):::fn ~~~ F3("🧩 <b>Expense · IT · Invoice</b><br/>built as data"):::fn
+            F1("Procurement<br/>12-step workflow") ~~~ F2("Company Sourcing<br/>funded companies") ~~~ F3("Expense · IT · Invoice<br/>built as data")
         end
         subgraph RUN["Workflow runtime"]
             direction LR
-            R1("🔄 <b>Engine</b><br/>retry · resume"):::run ~~~ R2("⏱️ <b>Runner</b><br/>background jobs"):::run ~~~ R3("🧯 <b>Exceptions</b><br/>resolve · escalate"):::run ~~~ R4("👤 <b>Approvals</b><br/>RBAC"):::run
+            R1("Engine<br/>retry · resume") ~~~ R2("Runner<br/>background jobs") ~~~ R3("Exceptions<br/>resolve · escalate") ~~~ R4("Approvals<br/>RBAC")
         end
         subgraph DEC["Deterministic decisions"]
             direction LR
-            D1("📜 <b>Policies</b><br/>rules as data"):::code ~~~ D2("⚖️ <b>Vendor scoring</b><br/>weighted"):::code ~~~ D3("🌐 <b>Market benchmark</b><br/>above or below"):::code ~~~ D4("🚦 <b>Decision</b><br/>Level 1 · 2 · 3"):::code
+            D1("Policies<br/>rules as data") ~~~ D2("Vendor scoring") ~~~ D3("Market benchmark") ~~~ D4("Decision<br/>Level 1 · 2 · 3")
         end
-        subgraph INS["Understand and explain"]
-            direction LR
-            I1("🤖 <b>Agents</b><br/>LLM optional"):::ai ~~~ I2("💬 <b>Explanations</b><br/>from facts"):::code ~~~ I3("📊 <b>Analytics</b><br/>and simulator"):::code ~~~ I4("🧾 <b>Audit trail</b><br/>hash-chained"):::code
-        end
-        FN ~~~ RUN ~~~ DEC ~~~ INS
+        FN ~~~ RUN ~~~ DEC
     end
 
-    TOOLS{{"🛡️ <b>Guarded tool layer</b><br/>allow-list · scope · idempotency · credit budget · audit"}}:::guard
+    TOOLS{{"Guarded tool layer<br/>allow-list · scope · idempotency · credit budget · audit"}}
 
     subgraph EXT["Adapters"]
         direction LR
-        A1("🔎 <b>Olostep</b><br/>market research"):::ext ~~~ A2("🏢 <b>Crustdata</b><br/>company data"):::ext ~~~ A3("📬 <b>Email</b><br/>Resend or SMTP"):::ext ~~~ A4("🗂️ <b>ERP · CRM · HR</b><br/>stored in PostgreSQL"):::native
+        A1("Olostep") ~~~ A2("Crustdata") ~~~ A3("Email<br/>Resend or SMTP") ~~~ A4("ERP · CRM · HR<br/>native, in PostgreSQL")
     end
 
-    DB[("🐘 <b>PostgreSQL</b><br/>workflows · approvals · policies · audit")]:::db
+    DB[("PostgreSQL<br/>workflows · approvals · policies · audit")]
 
     WEB -- "/api" --> API
     API == "every external action" ==> TOOLS
     TOOLS --> EXT
     API -- "state + audit" --> DB
-
-    classDef web fill:#312e81,stroke:#818cf8,color:#eef2ff,stroke-width:2px
-    classDef fn fill:#4c1d95,stroke:#a78bfa,color:#f5f3ff
-    classDef run fill:#0c4a6e,stroke:#38bdf8,color:#f0f9ff
-    classDef code fill:#134e4a,stroke:#2dd4bf,color:#f0fdfa
-    classDef ai fill:#78350f,stroke:#fbbf24,color:#fffbeb
-    classDef guard fill:#7c2d12,stroke:#fb923c,color:#fff7ed,stroke-width:3px
-    classDef ext fill:#064e3b,stroke:#34d399,color:#ecfdf5
-    classDef native fill:#334155,stroke:#94a3b8,color:#f8fafc
-    classDef db fill:#1e3a8a,stroke:#60a5fa,color:#eff6ff,stroke-width:2px
-
-    style API fill:none,stroke:#2dd4bf,stroke-width:2px
-    style EXT fill:none,stroke:#34d399,stroke-dasharray:5 5
-    style FN fill:none,stroke:#8b98c9,stroke-dasharray:3 3
-    style RUN fill:none,stroke:#8b98c9,stroke-dasharray:3 3
-    style DEC fill:none,stroke:#8b98c9,stroke-dasharray:3 3
-    style INS fill:none,stroke:#8b98c9,stroke-dasharray:3 3
 ```
-
-<sub>🟪 console and functions &nbsp;·&nbsp; 🟦 runtime and data &nbsp;·&nbsp; 🟩 deterministic code and adapters &nbsp;·&nbsp; 🟨 AI &nbsp;·&nbsp; 🟧 guard</sub>
 
 ### How a procurement request flows
 
-<sub>🟧 AI proposes &nbsp;·&nbsp; 🟩 deterministic code decides &nbsp;·&nbsp; 🟪 input / outcome &nbsp;·&nbsp; 🩷 a person &nbsp;·&nbsp; 🟥 failure handling</sub>
-
 ```mermaid
-flowchart TB
-    subgraph R1["Gather the facts"]
-    direction LR
-    IN(["💬 Request<br/>text or form"]):::io --> U["Understand<br/>extract + validate"]:::ai
-    U --> V["Policy check<br/>rules as data"]:::code
-    V --> C["Vendor evaluation<br/>scoring + price history"]:::code
-    C --> M["Market check<br/>Olostep, best effort"]:::ai
-    end
-    R1 --> D{{"Decision<br/>from facts + rule trace"}}:::code
-    D -- "Level 2 / 3" --> H(["👤 Human approval<br/>RBAC · separation of duties"]):::human
-    subgraph R2["Carry it out"]
-    direction LR
-    X["Purchase order<br/>availability · budget"]:::code --> E["ERP update<br/>post + commit spend"]:::code
-    E --> F["Fulfillment<br/>vendor · email"]:::code
-    F --> VF["Verification"]:::code --> OUT(["✅ Complete<br/>full audit trail"]):::io
-    end
-    D -- "Level 1" --> R2
-    H -- "approved" --> R2
-    R2 -. "failure" .-> EX["Exception engine<br/>retry · resolve · escalate"]:::warn
-    EX -. "resume" .-> R2
-
-    style R1 fill:none,stroke:#8b98c9,stroke-dasharray:4 4,color:#8b98c9
-    style R2 fill:none,stroke:#8b98c9,stroke-dasharray:4 4,color:#8b98c9
-    linkStyle default stroke:#8b98c9,stroke-width:2px
-    classDef io fill:#1e1b4b,stroke:#7c5cff,color:#fff,stroke-width:2px
-    classDef ai fill:#3b2a07,stroke:#f59e0b,color:#ffe9b8,stroke-width:2px
-    classDef code fill:#052e2b,stroke:#22d3c5,color:#d1fffa,stroke-width:2px
-    classDef human fill:#3b1030,stroke:#f472b6,color:#ffe0f1,stroke-width:2px
-    classDef warn fill:#3b1111,stroke:#f87171,color:#ffe0e0,stroke-width:2px
+flowchart LR
+    IN(["Request<br/>text or form"]) --> U["Understand<br/>extract + validate"]
+    U --> V["Policy check"] --> C["Vendor evaluation"] --> M["Market check<br/>Olostep, best effort"]
+    M --> D{{"Decision<br/>facts + rule trace"}}
+    D -- "Level 2 / 3" --> H(["Human approval"])
+    D -- "Level 1" --> X["Purchase order"]
+    H -- "approved" --> X
+    X --> E["ERP update"] --> F["Fulfillment"] --> VF["Verification"] --> OUT(["Complete<br/>full audit trail"])
+    X -. "failure" .-> EX["Exception engine"]
+    EX -. "resume" .-> X
 ```
 
 ### Every tool call goes through the same guard
@@ -189,70 +183,64 @@ An agent never calls an external system directly. The tool layer (`backend/app/a
 |:-:|---|---|
 | 1 | The tool is registered and **allowed in this step** | blocked, `tool.blocked` audited |
 | 2 | Its **scope** was granted to the agent (`market:read`, `people_data:read`, `people_data:contacts`, …) | blocked, audited |
-| 3 | It is not **destructive** without explicit human authorisation (`accounting.release_payment` is never granted) | blocked, audited |
-| 4 | The **idempotency key** (workflow + step + tool + arguments) has no completed result yet | the stored result is replayed, nothing is spent twice |
-| 5 | The **credit budget** has room, per call and per organisation per day (paid calls such as Crustdata) | `CREDIT_BUDGET_EXCEEDED`, nothing spent |
+| 3 | It is not **destructive** without explicit human authorisation | blocked, audited |
+| 4 | The **idempotency key** (workflow + step + tool + arguments) has no completed result yet | the stored result is replayed; nothing is spent twice |
+| 5 | The **credit budget** has room (paid calls such as Crustdata) | `CREDIT_BUDGET_EXCEEDED`, nothing spent |
 | 6 | The adapter runs and the result is stored | a provider error becomes a normal workflow exception |
-| 7 | An **audit event** is written with the input, output, duration and credits used | – |
-
-### Layers
-
-| Layer | Location | Notes |
-|---|---|---|
-| **Workflow engine** | `backend/app/workflows/engine.py` | Generic: steps, states, conditions, approvals, rewind, retry, resume |
-| **Procurement** | `backend/app/workflows/procurement.py` | The *only* procurement-specific code: handlers, exception specs, resolvers |
-| **Expense Approval, IT Access, Invoice Processing** | `backend/app/services/seed.py` (`DATA_FUNCTIONS`) | Functions with no code of their own: a function row plus a published builder spec (`spec.function_key`). Add another by adding a template and one line |
-| **Workflow Builder** | `backend/app/services/builder.py`, `builder_templates.py` | Turns a published spec into a runnable workflow |
-| **Company Sourcing** | `backend/app/workflows/sourcing.py` | Two steps: read the request, then find companies through Crustdata |
-| **Background runner** | `backend/app/services/runner.py` | Runs workflows on a thread pool with renewable database leases |
-| **Vendor scoring** | `backend/app/services/vendor_scoring.py` | Weighted comparison on price, delivery, rating, reliability, warranty and compliance |
-| **Approvals and Action Center** | `backend/app/services/approvals.py`, `api/action_center.py` | Approval actions, and one inbox for everything waiting on a person |
-| **Explanations and audit** | `backend/app/services/explain_workflow.py`, `audit.py` | Plain-language explanation from recorded facts; hash-chained audit events |
-| **Analytics and simulator** | `backend/app/services/analytics.py`, `policy_simulator.py` | Estimated savings from recorded activity; replays policy changes on past runs without writing |
-| **Policy engine** | `backend/app/services/policy_engine.py` | Pure functions over policy rows (`rule_type` + params) |
-| **Decisions** | `backend/app/decisions` | Level 1/2/3 autonomy with rule trace |
-| **Exceptions** | `backend/app/exceptions` | Detect, classify, retry, resolve, escalate |
-| **Market intelligence** | `backend/app/integrations/olostep.py`, `services/market_benchmark.py` | Olostep client, benchmark logic and the `market_check` step in `workflows/procurement.py` |
-| **Agents** | `backend/app/agents` | Extraction (LLM + deterministic fallback), planner, explanations, tool registry. Every tool call is checked for allow-list, scope and destructiveness, deduplicated by an idempotency key and audited |
-| **People and company data** | `backend/app/integrations/crustdata.py`, `services/crustdata_*.py` | Crustdata client, lead finder, contact enrichment with a cost preview, hiring ranking, all credit-budgeted |
-| **Systems of record** | `backend/app/integrations/native.py` | ERP, accounting, CRM, HR, vendor orders and document storage are **live FlowForge-native systems** backed by PostgreSQL: a PO posted to the ERP is a row, a commitment lowers its cost centre's budget, a stored document can be read back. Writes are keyed by their natural identity, so retries never double-post. See [docs/SYSTEMS.md](docs/SYSTEMS.md) |
-| **Integrations** | `backend/app/integrations` | Email sends real mail through Resend over HTTPS (`RESEND_API_KEY`) or SMTP (`SMTP_HOST`), market intelligence is live with `OLOSTEP_API_KEY`, and people data is live with `CRUSTDATA_API_KEY`. Without a key each of those three stays simulated and is labelled so |
-| **API** | `backend/app/api` | REST handlers: auth, requests, workflows, approvals, exceptions, admin |
-| **UI** | `src/app`, `src/components` | Next.js App Router + Tailwind, plain JavaScript/JSX |
+| 7 | An **audit event** is written with input, output, duration and credits used | – |
 
 **Design principles**
-- **AI proposes, deterministic code decides.** Extraction, plans and explanations come from AI; auth, RBAC, policies, thresholds, state and audit are enforced in Python.
-- **Works without an LLM key** – extraction falls back to a rule-based parser and says so (`extraction_engine = heuristic`).
-- **Adding a function is data, not a rewrite** – publish a Builder spec, or define a `WorkflowDefinition`, register `ExceptionSpec`s and add policy rows; the engine, approvals, audit and UI are reused unchanged.
-- **Budgets and scopes are enforced before spend** – paid third-party calls (Crustdata) are capped per call and per organisation per day, and scopes are not granted to an agent unless a workflow grants them.
+- **AI proposes, deterministic code decides.**
+- **Works without an LLM key:** extraction falls back to a rule-based parser and says so (`extraction_engine = heuristic`).
+- **Adding a function is data, not a rewrite:** publish a Builder spec, or define a `WorkflowDefinition`, register `ExceptionSpec`s and add policy rows.
+- **Budgets and scopes are enforced before spend.**
 
-More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/OLOSTEP.md](docs/OLOSTEP.md) and [docs/CRUSTDATA.md](docs/CRUSTDATA.md).
+The full package map is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (with [docs/assets/architecture.svg](docs/assets/architecture.svg)).
 
----
+## Getting started
 
-## 🚀 Getting started
+### Prerequisites
 
-**Prerequisites:** Docker with Compose, and Node.js ≥ 20.9.
+- Node.js >= 20.9 and npm
+- **Either** Docker with Compose (recommended) **or** Python 3.11 and a PostgreSQL 16 server
+
+### Option A: Docker Compose (local development)
 
 ```bash
 git clone https://github.com/aayush-as69/FlowForge.git
 cd FlowForge
-npm install
 
 cp .env.example .env
-# Set unique POSTGRES_PASSWORD, SECRET_KEY and DEMO_PASSWORD in .env
-# Generate SECRET_KEY: python -c "import secrets; print(secrets.token_urlsafe(48))"
+# Edit .env: set a unique POSTGRES_PASSWORD, SECRET_KEY (32+ characters) and DEMO_PASSWORD.
+# Compose builds DATABASE_URL for the app container from the POSTGRES_* values.
+# Generate a key: python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 docker compose up
 ```
 
-Open <http://localhost:3000>.
+Compose starts PostgreSQL 16 and an app container that runs `npm ci && npm run build && npm run start`. The backend
+also reads the repository's `.env` file directly, so every variable in it applies. Open <http://localhost:3000>.
 
-> The Compose file is a **development convenience** (it mounts source and builds at startup). Don't use it as a production image. ERP, accounting, CRM, HR, vendor orders and document storage are FlowForge's own systems backed by PostgreSQL, not connections to SAP, Salesforce or Workday.
+> `docker-compose.yml` is a development convenience (it bind-mounts the source and builds at startup). Use the
+> `Dockerfile` for production.
+
+### Option B: without Docker
+
+```bash
+npm install
+cp .env.example .env        # point DATABASE_URL at your PostgreSQL; set SECRET_KEY and DEMO_PASSWORD
+npm run dev
+```
+
+On first start the Next.js process installs the backend's Python dependencies into `backend/.pylibs`
+(`pip install --target`) and launches `backend/run.py` on port `FLOWFORGE_API_PORT` (default `8000`). Use
+`PYTHON_BIN` if your Python 3.11 interpreter is not `python3`. If `DATABASE_URL` is unset the backend falls back to a
+local SQLite file (`backend/flowforge.db`). In development, tables are created automatically on start-up.
 
 ### Demo accounts
 
-Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is whatever you put in `.env`.
+Created only when `FF_SEED=1` and `DEMO_PASSWORD` is set (the `.env.example` defaults enable seeding). The password is
+whatever you set as `DEMO_PASSWORD`.
 
 | Role | Email |
 |---|---|
@@ -262,119 +250,218 @@ Created only when `FF_SEED=1` and a `DEMO_PASSWORD` is set. The password is what
 | Requester | `requester@flowforge.demo` |
 | Auditor | `auditor@flowforge.demo` |
 
-### Environment variables
+## Configuration
 
-| Variable | Required / default | Description |
+All settings are environment variables, read in `backend/app/core/config.py` (and from a root `.env` file for local
+runs). Start from [`.env.example`](.env.example).
+
+<details>
+<summary><b>Core</b></summary>
+
+| Variable | Default | Description |
 |---|---|---|
-| `DATABASE_URL` | ✅ | PostgreSQL connection string |
-| `SECRET_KEY` | ✅ | Session signing key, 32+ characters. If unset in development a key is generated into `backend/.secret_key`; inside a container that file is lost when the container is replaced, which signs everyone out, so set it explicitly |
-| `APP_ENV` | – | `development` (default) or `production` |
-| `COOKIE_SECURE` | – | Set `1` behind HTTPS (required in production) |
-| `SESSION_HOURS` | `12` | Lifetime of a signed-in session |
-| `TRUSTED_PROXY_HOPS` | – | Number of trusted load balancers appending to `X-Forwarded-For` (Render: `1`). Default `0` ignores the header; used only for the per-IP login throttle |
-| `RATE_LIMIT_PER_MIN` / `RATE_LIMIT_WRITES_PER_MIN` | `600` / `120` | Per-user request budget per minute for signed-in API traffic (reads / writes). Over budget returns `429` with `Retry-After`. `0` disables. Counted per process, so with N workers the effective limit is up to N times higher |
-| `FLOWFORGE_API_URL` | – | Set on the Next.js service when FastAPI is deployed separately; it stops Next.js from starting its own Python process |
-| `FLOWFORGE_API_PORT` / `PYTHON_BIN` | `8000` / `python3` | Port of the colocated API, and the interpreter used to start it |
-| `FF_SEED` | – | `1` seeds demo data. Keep `0` in production |
-| `DEMO_PASSWORD` | – | Password for seeded demo accounts |
-| `FF_DEMO_MODE` | `1` dev / `0` production | Enables scripted demo scenarios (`demo:run`) |
-| `DEMO_PUBLIC_LOGIN` | off | `1` adds a **Try the demo** button that signs anyone with the URL in as a manager (account `DEMO_PUBLIC_EMAIL`, default `demo@flowforge.demo`, no password). For judging only: turn it off afterwards |
-| `DEMO_ROLE_SWITCH` | off | `1` enables one-click login and role switching for the five seeded demo roles. **Anyone with the URL can act as any role while enabled. Demos only; never enable on a public or production deployment.** Blank values are off; the backend always disables this feature when `APP_ENV=production` |
-| `DEMO_SESSION_HOURS` | `1` | Lifetime of a demo session |
-| `RESEND_API_KEY` / `RESEND_FROM` | – | Send real email over HTTPS through [Resend](https://resend.com). Use this on hosts that block SMTP ports (Render's free tier does). `RESEND_FROM` must be on a domain verified in Resend, written as `name@domain` or `Name <name@domain>` (stray quote marks are stripped; a malformed value fails the send with a clear message and turns the Email card to degraded). Preferred over SMTP when set |
-| `RESEND_TIMEOUT` | `15` | Resend request timeout in seconds |
-| `SMTP_HOST` / `SMTP_PORT` | – / `587` | Set `SMTP_HOST` to send real email over SMTP instead. Leave both this and `RESEND_API_KEY` empty to stay simulated |
-| `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | – | SMTP login and the From address |
-| `SMTP_STARTTLS` / `SMTP_TIMEOUT` | `1` / `10` | Use STARTTLS; connection timeout in seconds |
-| `SMTP_REDIRECT_TO` | – | Sandbox: deliver every message to this one inbox, with the real recipient in the subject. Without it, mail to reserved demo domains (`*.example`) is skipped, not faked |
-| `APP_URL` | `RENDER_EXTERNAL_URL` | Public base URL used in password-reset links. Reset by email is offered only when this **and** an email provider (`RESEND_API_KEY` or `SMTP_HOST`) are set |
-| `PASSWORD_RESET_MINUTES` | `30` | How long a reset link stays valid (single use) |
-| `FORGOT_IP_LIMIT` / `FORGOT_GLOBAL_LIMIT` | `10` / `200` | Password-reset requests per hour, per client address and overall |
-| `OLOSTEP_API_KEY` | – | Turns the Market Intelligence integration live (Olostep web research). Empty keeps it simulated |
-| `OLOSTEP_BASE_URL` / `OLOSTEP_TIMEOUT` | `https://api.olostep.com` / `45` | API endpoint and per-request timeout in seconds (research tasks take 3–30 s) |
-| `MARKET_TOLERANCE_PCT` | `25` | A vendor unit price more than this far above or below the researched market price is flagged |
-| `CRUSTDATA_API_KEY` | – | Turns the Crustdata tools live (company search, contact enrichment, hiring ranking). Empty keeps them simulated: no data, no spend |
-| `CRUSTDATA_MAX_CREDITS_PER_CALL` / `CRUSTDATA_DAILY_CREDITS` | `10` / `100` | Per-call credit ceiling and the organisation's rolling 24-hour budget |
-| `CRUSTDATA_BASE_URL` / `CRUSTDATA_TIMEOUT` | `https://api.crustdata.com` / `60` | API endpoint and per-request timeout in seconds |
-| `LLM_API_KEY` | – | Omit to use the heuristic extractor (`OPENAI_API_KEY` also works) |
-| `LLM_BASE_URL` / `LLM_MODEL` | – | OpenAI-compatible endpoint and model |
-| `LLM_TIMEOUT` | – | LLM request timeout in seconds, default `12` |
-| `API_METRIC_RETENTION_DAYS` | – | Metric retention, default `90` |
-| `ROI_CURRENCY` / `ROI_MANUAL_MINUTES` / `ROI_HOURLY_COST` / `ROI_HUMAN_REVIEW_MINUTES` / `ROI_LLM_CALL_COST` / `ROI_TOOL_CALL_COST` | – | Assumptions behind the estimated cost and savings figures (defaults: INR, 45 min, 600/h, 8 min, 1.5, 0.2). They are estimates, not accounting |
+| `DATABASE_URL` | `sqlite:///./flowforge.db` | PostgreSQL connection string (`postgres://` and `postgresql://` are both accepted). Required in production |
+| `SECRET_KEY` | generated in dev | Session signing key, 32+ characters. Required when `APP_ENV=production`. In development a key is generated into `backend/.secret_key`; inside a container that file is lost on replacement, so set it explicitly |
+| `APP_ENV` | `development` | `development` or `production` |
+| `COOKIE_SECURE` | `1` in production, else `0` | Secure cookies; must be `1` in production |
+| `SESSION_HOURS` | `12` | Lifetime of a remembered session (non-remembered logins are capped at 8 h) |
+| `BCRYPT_ROUNDS` | `12` | bcrypt cost factor |
+| `TRUSTED_PROXY_HOPS` | `0` | Trusted load balancers appending to `X-Forwarded-For` (Render: `1`). Used only for the per-IP login throttle |
+| `RATE_LIMIT_PER_MIN` / `RATE_LIMIT_WRITES_PER_MIN` | `600` / `120` | Per-user, per-process request budget for signed-in traffic (reads / writes). `0` disables |
+| `API_METRIC_RETENTION_DAYS` | `90` (min 7) | Retention for stored API metrics |
+| `FLOWFORGE_API_URL` | – | Set on the Next.js service when FastAPI runs separately; stops Next.js from starting its own Python process |
+| `FLOWFORGE_API_PORT` / `FLOWFORGE_API_HOST` | `8000` / `0.0.0.0` | Port and bind address of the colocated API |
+| `PYTHON_BIN` | `python3` | Interpreter Next.js uses to start the backend |
 
-### Scripts
+</details>
+
+<details>
+<summary><b>Demo and seeding</b></summary>
+
+| Variable | Default | Description |
+|---|---|---|
+| `FF_SEED` | `0` | `1` seeds demo data. Forbidden when `APP_ENV=production` |
+| `DEMO_PASSWORD` | – | Password for the seeded demo accounts; required when `FF_SEED=1` |
+| `FF_DEMO_MODE` | `1` dev / `0` production | Enables scripted demo scenarios with fault injection (`demo:run` permission) |
+| `DEMO_ROLE_SWITCH` | off | `1` enables one-click login and role switching for the five seeded roles. **Anyone with the URL can act as any role. Isolated demos only.** Always disabled when `APP_ENV=production` |
+| `DEMO_PUBLIC_LOGIN` | off | `1` adds a **Try the demo** button that signs anyone in as a manager (`DEMO_PUBLIC_EMAIL`, default `demo@flowforge.demo`). Turn it off afterwards |
+| `DEMO_SESSION_HOURS` | `1` | Lifetime of a demo session |
+| `FF_STEP_DELAY` / `FF_RETRY_BACKOFF` | `0.9` / `0.8` | Pause in seconds between workflow steps (makes runs watchable), and the retry backoff in seconds per attempt |
+| `FF_SYNC_RUNNER` | `0` | `1` runs workflows synchronously instead of on the background pool |
+
+</details>
+
+<details>
+<summary><b>Email and password reset</b></summary>
+
+| Variable | Default | Description |
+|---|---|---|
+| `RESEND_API_KEY` / `RESEND_FROM` | – | Real email over HTTPS through [Resend](https://resend.com); preferred over SMTP. `RESEND_FROM` must be on a verified domain (`name@domain` or `Name <name@domain>`) |
+| `RESEND_TIMEOUT` / `RESEND_BASE_URL` | `15` / `https://api.resend.com` | Request timeout (s) and API endpoint |
+| `SMTP_HOST` / `SMTP_PORT` | – / `587` | Real email over SMTP. Leave this and `RESEND_API_KEY` empty to stay simulated |
+| `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | – | SMTP login and From address |
+| `SMTP_STARTTLS` / `SMTP_TIMEOUT` | `1` / `10` | STARTTLS and connection timeout (s) |
+| `SMTP_REDIRECT_TO` | – | Sandbox: deliver every message to one inbox, real recipient in the subject |
+| `APP_URL` | `RENDER_EXTERNAL_URL` | Public base URL for password-reset links. Reset is offered only when this **and** an email provider are set |
+| `PASSWORD_RESET_MINUTES` | `30` | Reset link lifetime (single use) |
+| `FORGOT_IP_LIMIT` / `FORGOT_GLOBAL_LIMIT` | `10` / `200` | Reset requests per hour, per client address and overall |
+
+</details>
+
+<details>
+<summary><b>AI and integrations</b></summary>
+
+| Variable | Default | Description |
+|---|---|---|
+| `LLM_API_KEY` | – | Omit to use the heuristic extractor (`OPENAI_API_KEY` is also accepted) |
+| `LLM_BASE_URL` / `LLM_MODEL` | `https://api.openai.com/v1` / `gpt-4o-mini` | OpenAI-compatible endpoint and model |
+| `LLM_TIMEOUT` | `12` | LLM request timeout (s) |
+| `OLOSTEP_API_KEY` | – | Makes Market Intelligence live; empty keeps it simulated |
+| `OLOSTEP_BASE_URL` / `OLOSTEP_TIMEOUT` | `https://api.olostep.com` / `45` | Endpoint and per-request timeout (s) |
+| `MARKET_TOLERANCE_PCT` | `25` | A vendor price this far above or below the researched market price is flagged |
+| `CRUSTDATA_API_KEY` | – | Makes the Crustdata tools live; empty means no data and no spend |
+| `CRUSTDATA_MAX_CREDITS_PER_CALL` / `CRUSTDATA_DAILY_CREDITS` | `10` / `100` | Per-call ceiling and rolling 24-hour organisation budget |
+| `CRUSTDATA_BASE_URL` / `CRUSTDATA_TIMEOUT` | `https://api.crustdata.com` / `60` | Endpoint and per-request timeout (s) |
+| `ROI_CURRENCY` / `ROI_MANUAL_MINUTES` / `ROI_HOURLY_COST` / `ROI_HUMAN_REVIEW_MINUTES` / `ROI_LLM_CALL_COST` / `ROI_TOOL_CALL_COST` | `INR` / `45` / `600` / `8` / `1.5` / `0.2` | Assumptions behind the estimated cost and savings figures (estimates, not accounting) |
+
+</details>
+
+<details>
+<summary><b>Bootstrap, Docker Compose and tests</b></summary>
+
+| Variable | Used by | Description |
+|---|---|---|
+| `FLOWFORGE_ADMIN_EMAIL` / `FLOWFORGE_ADMIN_PASSWORD` (14+ chars) / `FLOWFORGE_ADMIN_NAME` / `FLOWFORGE_ORG_NAME` | `backend/create_admin.py`, `scripts/render-start.sh` | Creates the first tenant administrator. Remove after the first deploy |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `POSTGRES_PORT` | `docker-compose.yml` | Local database container settings |
+| `TEST_DATABASE_URL` | backend tests | Run the backend suite against PostgreSQL instead of SQLite |
+
+</details>
+
+## Scripts and API
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Start the Next.js dev server |
+| `npm run dev` | Next.js dev server (also starts the Python backend) |
 | `npm run build` / `npm start` | Production build / serve |
 | `npm run lint` | ESLint |
-| `npm test` | Frontend tests: pure helpers, UI components and page-level tests with a stubbed API |
+| `npm test` | Frontend tests (helpers, components and pages against a stubbed API) |
 | `cd backend && PYTHONPATH=. python -m pytest tests -q` | Backend tests (install `backend/requirements-dev.txt` first) |
+| `cd backend && ruff check .` | Backend lint |
+| `cd backend && python scripts/sf_ai_series_a.py --dry-run` | Crustdata company-search CLI (see [docs/CRUSTDATA.md](docs/CRUSTDATA.md)) |
+| `python scripts/make_release.py` | Build a clean source zip (refuses to include secrets, databases or build output) |
 
----
+The REST API lives under `/api` (auth, requests, workflows, approvals, exceptions, action center, analytics, policies,
+vendors, integrations, audit, dashboard, functions and the workflow builder). Interactive OpenAPI docs are served at
+`/api/docs` in development only. The full route and permission table is in [docs/API.md](docs/API.md).
 
-## 🚢 Production
-
-1. Set `APP_ENV=production`, `COOKIE_SECURE=1`, a unique `SECRET_KEY` (32+ chars) and a managed PostgreSQL `DATABASE_URL`.
-2. Build the immutable image from the included `Dockerfile` (runs as a non-root user).
-3. Install the backend requirements and apply migrations (the image already contains them in `backend/.pylibs`):
-   `cd backend && python -m pip install --target .pylibs -r requirements.txt && PYTHONPATH=.pylibs python -m alembic upgrade head`
-4. Create the first tenant administrator:
+## Testing and CI
 
 ```bash
-FLOWFORGE_ADMIN_EMAIL=admin@example.com \
-FLOWFORGE_ADMIN_PASSWORD='a-unique-password-of-at-least-14-characters' \
-FLOWFORGE_ADMIN_NAME='Platform Administrator' \
-FLOWFORGE_ORG_NAME='Your Organization' \
-PYTHONPATH=backend/.pylibs python backend/create_admin.py
+npm test                                                     # frontend
+cd backend && pip install -r requirements-dev.txt
+PYTHONPATH=. python -m pytest tests -q                       # backend on SQLite
+TEST_DATABASE_URL=postgresql://... PYTHONPATH=. python -m pytest tests -q   # backend on PostgreSQL
 ```
 
-5. Keep `FF_SEED=0`, never expose PostgreSQL publicly, and use managed backups.
+Backend tests never call the network; the Olostep, Crustdata and email clients are exercised with fakes and mocked
+transports. [GitHub Actions](.github/workflows/ci.yml) runs on every push to `main` and every pull request:
 
-The Alembic baseline is safe on databases that already contain the SQLAlchemy-created schema; add all future changes as new revisions. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+| Job | Steps |
+|---|---|
+| `frontend` | `npm ci`, lint, tests, production build (Node 22) |
+| `backend` | Ruff and pytest on SQLite (Python 3.11) |
+| `backend-postgres` | The backend suite against a PostgreSQL 16 service |
+| `container` | Builds the production image and smoke-tests migrate, start, `/api/health` and login |
 
----
+## Deployment
 
-## 📁 Project structure
+### Render (Blueprint)
+
+[`render.yaml`](render.yaml) defines a managed PostgreSQL database (`flowforge-db`) and one Docker web service
+(`flowforge`) with health check `/api/health`. In Render choose **New → Blueprint**, select this repository and fill in
+`FLOWFORGE_ADMIN_EMAIL`, `FLOWFORGE_ADMIN_PASSWORD` (14+ characters) and `FLOWFORGE_ORG_NAME`. `SECRET_KEY` is generated
+and `DATABASE_URL` is wired automatically. On every start [`scripts/render-start.sh`](scripts/render-start.sh) runs
+`alembic upgrade head`, creates the first administrator if needed, then serves the app. Remove the `FLOWFORGE_ADMIN_*`
+variables after the first successful deploy. Both resources use the free plan by default.
+
+### Any container host
+
+1. Set `APP_ENV=production`, `COOKIE_SECURE=1`, a unique `SECRET_KEY` (32+ characters), a managed PostgreSQL `DATABASE_URL` and `FF_SEED=0`.
+2. Build the image from the [`Dockerfile`](Dockerfile) (Python 3.11 + Node 22, runs as a non-root user, health check on `/api/health`).
+3. Apply migrations and create the first administrator, either with `sh scripts/render-start.sh` as the container command or manually:
+
+   ```bash
+   cd backend && PYTHONPATH=.pylibs python -m alembic upgrade head
+   FLOWFORGE_ADMIN_EMAIL=admin@example.com \
+   FLOWFORGE_ADMIN_PASSWORD='a-unique-password-of-at-least-14-characters' \
+   FLOWFORGE_ADMIN_NAME='Platform Administrator' \
+   FLOWFORGE_ORG_NAME='Your Organization' \
+   PYTHONPATH=.pylibs python create_admin.py
+   ```
+
+4. Never expose PostgreSQL publicly and use managed backups.
+
+To run the frontend and API separately (for example Next.js on Vercel and FastAPI on a Python host), set
+`FLOWFORGE_API_URL` on the Next.js deployment. Details, schema-change rules and operational notes are in
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Project structure
 
 ```
 FlowForge/
 ├── backend/
-│   ├── alembic/             # migrations
-│   ├── app/                 # agents, api, core, decisions, exceptions,
-│   │                        # integrations, models, schemas, services, workflows
-│   ├── tests/
-│   └── create_admin.py      # first-admin bootstrap
-├── database/                # schema notes
-├── docs/                    # API, ARCHITECTURE, DEPLOYMENT, SYSTEMS, OLOSTEP, CRUSTDATA
+│   ├── alembic/              # migrations 0001–0007
+│   ├── app/
+│   │   ├── agents/           # extraction, planner, explanations, tool registry
+│   │   ├── api/              # FastAPI routers
+│   │   ├── core/             # config, database, security
+│   │   ├── decisions/        # Level 1/2/3 decision engine
+│   │   ├── exceptions/       # exception engine
+│   │   ├── integrations/     # native systems, Olostep, Crustdata, email
+│   │   ├── models/           # SQLAlchemy entities
+│   │   ├── schemas/          # Pydantic schemas
+│   │   ├── services/         # builder, runner, policies, analytics, audit, seed, …
+│   │   ├── workflows/        # engine, procurement, sourcing, registry
+│   │   └── main.py
+│   ├── scripts/              # sf_ai_series_a.py (Crustdata CLI)
+│   ├── tests/                # pytest suite
+│   ├── create_admin.py       # first-admin bootstrap
+│   └── run.py                # Uvicorn entry point
+├── database/README.md        # schema notes
+├── docs/                     # API, architecture, deployment, systems, integrations
+├── public/                   # logos and preview image
+├── scripts/                  # render-start.sh, make_release.py
 ├── src/
-│   ├── app/                 # routes, login, api
-│   ├── components/          # workflow graph, approvals, audit timeline, UI kit
-│   └── lib/
-├── Dockerfile               # immutable production image
-├── docker-compose.yml       # local dev stack
-└── .github/workflows/       # CI: frontend, backend, container build
+│   ├── app/                  # App Router pages: (app) console, login, password reset, /api/health
+│   ├── components/           # UI kit, workflow graph, approvals, builder canvas
+│   ├── lib/                  # API client, builder logic, helpers (with *.test.mjs)
+│   ├── test/                 # node:test setup and stubs
+│   ├── instrumentation.js    # starts the Python backend
+│   └── proxy.js              # per-request CSP
+├── Dockerfile                # production image
+├── docker-compose.yml        # local development stack
+├── render.yaml               # Render Blueprint
+└── .github/workflows/ci.yml
 ```
 
----
+## Documentation
 
-## 📚 Docs
+| Document | Contents |
+|---|---|
+| [docs/API.md](docs/API.md) | Every route, its permission and behaviour |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Request lifecycle, backend packages, tool layer, data and security |
+| [docs/SYSTEMS.md](docs/SYSTEMS.md) | Native systems of record and email delivery |
+| [docs/OLOSTEP.md](docs/OLOSTEP.md) | Market intelligence integration |
+| [docs/CRUSTDATA.md](docs/CRUSTDATA.md) | Company, people and hiring data integration |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production configuration, Render, migrations, operations |
+| [database/README.md](database/README.md) | Tables and schema |
 
-- [API](docs/API.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Systems of record and email](docs/SYSTEMS.md)
-- [Olostep integration (market intelligence)](docs/OLOSTEP.md)
-- [Crustdata integration (company, people and hiring data)](docs/CRUSTDATA.md)
-- [Deployment](docs/DEPLOYMENT.md)
-- [Database](database/README.md)
+## Contributing
 
----
+Contributions are welcome. Before opening a pull request run `npm run lint`, `npm test`, `cd backend && ruff check .`
+and the backend tests. CI runs those, the backend suite again on PostgreSQL, and a production image build with a smoke
+test.
 
-## 🤝 Contributing
-
-Contributions are welcome. Run `npm run lint`, `npm test` and the backend tests before opening a pull request — CI runs those, the backend suite again on PostgreSQL, and a production image build with a smoke test.
-
-## 📄 License
+## License
 
 Released under the [MIT License](LICENSE).
