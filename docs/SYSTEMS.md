@@ -1,21 +1,42 @@
 # Systems of record and email
 
-ERP, accounting, CRM, HR, vendor orders and document storage are **FlowForge-native systems of record**. They are real,
+ERP, accounting, CRM, HR and document storage are **FlowForge-native systems of record**. They are real,
 persistent data in PostgreSQL that the matching adapters read and write, and the Integrations page shows them as *live*
 with an honest provider name ("FlowForge ERP (system of record)"), not as SAP, Salesforce, NetSuite, Workday or SharePoint.
 Implementation: `backend/app/integrations/native.py`, the adapters in `backend/app/integrations/adapters.py`, models at the
-end of `backend/app/models/entities.py` and migration `0007_native_systems`.
+end of `backend/app/models/entities.py` and migrations `0007_native_systems` and `0008_vendor_responses`.
 
 ## What each system stores
 
 | Integration | Table(s) | What the adapter does |
 |---|---|---|
 | **ERP** (`erp`) | `erp_documents` | `create_purchase_order` posts one document per organisation and PO number, with `ERP-<po_number>` as the reference and a GL account chosen from the request category (`5010-IT-HARDWARE`, `5020-NETWORK-EQUIPMENT`, `5030-SOFTWARE-LICENSES`, `5040-OFFICE-FURNITURE`, else `5900-GENERAL-PURCHASES`) |
-| **Accounting** (`accounting`) | `cost_centers`, `ledger_entries` | `check_budget` returns the cost centre's annual budget minus its commitments. `reserve_commitment` books a commitment against that cost centre, so the next budget check sees less. `match_invoice` compares an invoice with the ERP PO total and stores the result |
+| **Accounting** (`accounting`) | `cost_centers`, `ledger_entries` | `reserve_commitment` locks the cost centre, checks its remaining budget and books the commitment in one transaction, so concurrent orders cannot overspend it together. `release_commitment` returns the budget of a cancelled order. `match_invoice` compares the ERP purchase order, the goods receipt and the vendor's invoice, and stores the result |
 | **CRM** (`crm`) | `stakeholders`, `cost_centers` | `get_stakeholder` finds the requester by email, then name. An unknown requester is created from the user directory (department, cost centre, manager) and remembered |
 | **HR** (`hr`) | `employees` | `verify_new_hire` checks the purpose looks like a new-hire request and returns the next pending joiner. Once a joiner's start date has passed, a new one is added |
-| **Vendor database** (`vendor_db`) | `vendors` (already real), `vendor_confirmations` | Search and availability read vendor master data. `confirm_order` stores the vendor's confirmation, tracking number and ETA once per PO |
+| **Vendor database** (`vendor_db`) | `vendors` | Search and availability read vendor master data |
 | **Document storage** (`documents`) | `stored_documents` | `store` saves the content under `doc://flowforge/procurement/<name>#<sha8>`, and `read` returns it. Identical content is stored once |
+
+## What vendors and receivers record
+
+| Table | Recorded by | Contents |
+|---|---|---|
+| `vendor_confirmations` | the vendor, or staff on their behalf | a delivery date (with optional reference and tracking), or a refusal and its reason |
+| `goods_receipts` | the requester, a manager or an administrator | units received so far, date, condition |
+| `vendor_invoices` | the vendor, or staff on their behalf | invoice number, quantity, unit price, total |
+
+Implementation: `services/fulfilment.py` and `api/fulfilment.py`. Every row names who recorded it and how (`source`); the workflow
+waits in `waiting_external` until it exists.
+
+- **The vendor link** is `/vendor/<token>`. The token is an HMAC over the order and its vendor, so it cannot be guessed, opens one
+  order only, and stops working when the vendor is replaced. Whoever holds it acts as the vendor, so only managers and
+  administrators can see it. It is emailed with the PO when `APP_URL` and an email provider are set; otherwise copy it from the workflow page.
+  Changing `SECRET_KEY` invalidates every link.
+- **Prices are all-inclusive.** The match compares the invoice total with the PO total, so tax or freight added on top is a difference
+  that a manager accepts or sends back.
+- **Refusal.** An approved alternative vendor is tried first and needs its own approval; without one, a manager decides.
+- **Correction.** A corrected invoice or receipt withdraws the open review and reruns the match. An accepted difference covers that
+  exact invoice and receipt only. One invoice number can be used once per vendor.
 
 ## Guarantees
 
@@ -28,14 +49,18 @@ end of `backend/app/models/entities.py` and migration `0007_native_systems`.
 
 ## Existing deployments
 
-Run `alembic upgrade head` (migration `0007`). On the next start, `ensure_integrations` switches these six integrations to
+Run `alembic upgrade head` (migrations `0007` and `0008`). Confirmations written before `0008` are marked `generated`, because FlowForge
+produced them itself; orders still open at that point wait for a real delivery and invoice. On the next start, `ensure_integrations` switches these six integrations to
 *live* and replaces the old "(simulated)" provider names. No data is lost.
 
 ## What is still simulated, and what is not built
 
-- **Invoices.** There is no invoice feed yet. `match_invoice` compares against the stored PO total, and the *invoice mismatch*
-  demo fault adds a 4.3% variance to show the exception engine. The invoice total is not read from a real invoice.
-- **Demo faults.** `erp_timeout`, `vendor_unavailable` and `invoice_mismatch` still make a system fail once per workflow so the
+- **Invoice documents.** Invoices are typed into a form. There is no PDF reading, mailbox import or accounting feed.
+- **Payment.** FlowForge stops at a matched invoice. It does not pay anyone.
+- **New-hire checks.** The HR directory is FlowForge's own and adds a pending joiner when it has none, so the check shows the flow and
+  proves nothing about a real person until a real HR system is connected.
+- **Seeded history** (`FF_SEED=1`) plays the vendor and the receiver itself. Those rows have the source `seed` and are recorded by *Demo data*.
+- **Demo faults.** `erp_timeout` and `vendor_unavailable` still make a system fail once per workflow so the
   exception engine can be shown. They are labelled as demo faults.
 - **No read API for documents or the ledger** yet. The data is in the tables and the audit trail, and `DocumentStorageAdapter.read` exists.
 - **Not SAP, Salesforce, NetSuite, Workday or SharePoint.** To use one of those, implement the same adapter methods against its

@@ -21,18 +21,23 @@ text or form ─► extraction ─► request ─► workflow ─► steps … �
                                           ├─ market_check (Olostep, best effort)
                                           ├─ decision     → Level 1 auto · Level 2 review · Level 3 human decides
                                           ├─ approval     → waits for a person (waiting_human) → resumes
-                                          └─ purchase order → ERP update → fulfillment → verification → complete   (an exception can interrupt any step)
+                                          └─ purchase order → ERP update → fulfillment (waits for the vendor) → verification (waits for the
+                                             delivery and the invoice) → complete   (an exception can interrupt any step)
 ```
 
 A request is claimed for execution with one conditional `UPDATE`, so two clicks or two workers cannot start it twice, and a
 unique index on `workflows.request_id` backs that up. Background execution runs on a thread pool (`services/runner.py`) with
-renewable, database-backed ownership leases, and interrupted workflows resume on start-up.
+renewable, database-backed ownership leases (two minutes, renewed every 30 seconds). A sweep at start-up and every 30 seconds
+after that resumes workflows nobody owns. One look at start-up would not do: a crashed process still holds its leases for a while.
+
+While a workflow is `waiting_external`, the input and the pause can cross. Whoever records an input commits it and then wakes the
+waiting step; the engine commits the pause and then looks for the input again. In either order, one of the two notices the other.
 
 ## 2. Backend packages (`backend/app`, Python 3.11, FastAPI, SQLAlchemy, Pydantic)
 
 | Package | Responsibility |
 |---|---|
-| `workflows/engine.py` | Reusable engine: steps, states (`pending`, `running`, `completed`, `failed`, `waiting_human`, `resolved`, `skipped`), conditions (skips), persisted context, approvals, completion criteria, rewind, retry, resume. Unexpected errors are logged with a reference and shown to users sanitised |
+| `workflows/engine.py` | Reusable engine: steps, states (`pending`, `running`, `completed`, `failed`, `waiting_human`, `waiting_external`, `resolved`, `skipped`), conditions (skips), persisted context, approvals, completion criteria, rewind, retry, resume. Unexpected errors are logged with a reference and shown to users sanitised |
 | `workflows/procurement.py` | The *only* procurement-specific code: step handlers, exception specs, resolvers, the definition |
 | `services/builder.py`, `builder_templates.py` | The Workflow Builder: a published spec becomes a `WorkflowDefinition` at run time, so a function can be pure data |
 | `services/seed.py` | Demo data and the data-defined functions (Expense Approval, IT Access, Invoice Processing) |
@@ -40,7 +45,8 @@ renewable, database-backed ownership leases, and interrupted workflows resume on
 | `decisions/engine.py` | Level 1/2/3 autonomy from facts, the policy report and configurable thresholds, with a rule trace |
 | `exceptions/engine.py` | detect → classify → recoverable? → retry → auto-resolve → escalate → record → resume |
 | `services/approvals.py` | Approve / reject / modify / escalate, RBAC and separation of duties, then workflow resume |
-| `agents/` | `extraction` (LLM with strict JSON and a deterministic fallback), `planner`, `explain`, `llm` client, `tools` (the explicit tool registry) |
+| `services/fulfilment.py` | Vendor answers, goods receipts and invoices, and the signed vendor link |
+| `agents/` | `extraction` (LLM with strict JSON and a deterministic fallback), `planner` (a plan per request from live policies and vendors; an LLM may add to it, never remove a check), `explain`, `llm` client, `tools` (the explicit tool registry) |
 | `integrations/` | Adapters and clients: `adapters.py`, `native.py` (systems of record), `olostep.py`, `crustdata.py`, `email_templates.py`, `errors.py` |
 | `workflows/sourcing.py` | The Company Sourcing function |
 | `services/policy_simulator.py`, `explain_workflow.py` | Replays recorded runs against changed policies; explains a run from stored facts |
@@ -88,7 +94,7 @@ Without an LLM key, extraction uses a rule-based parser and says so (`extraction
 ## 5. Integrations
 
 Each integration is a row per organisation (`integrations`: status, mode, latency, `calls_total`, `failures_total`) plus an
-adapter class in `ADAPTER_CLASSES`. ERP, accounting, CRM, HR, vendor orders and document storage are **native systems of record**
+adapter class in `ADAPTER_CLASSES`. ERP, accounting, CRM, HR and document storage are **native systems of record**
 (`integrations/native.py`) backed by the database and always `live`. Email, market intelligence and company data are live when their
 key is set (`RESEND_API_KEY` or `SMTP_HOST`, `OLOSTEP_API_KEY`, `CRUSTDATA_API_KEY`); without it they are simulated and labelled. Provider
 errors are `IntegrationError` subclasses that the tool layer turns into normal workflow exceptions, so the exception engine
@@ -127,6 +133,6 @@ reused unchanged.
 
 ## 10. Demo simulation
 
-`demo_faults` (`erp_timeout`, `vendor_unavailable`, `invoice_mismatch`) make an adapter fail once per workflow so the
+`demo_faults` (`erp_timeout`, `vendor_unavailable`) make an adapter fail once per workflow so the
 exception engine can be shown. The price anomaly in the primary demo is *not* simulated: it emerges from vendor data
 (Bluepeak quotes ₹91,000 against a ₹77,100 historical average, +18%).

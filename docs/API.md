@@ -13,6 +13,9 @@ Validation errors return HTTP 422 with an `errors` array.
 | requests | `POST /requests` · `GET /requests` · `GET/PATCH /requests/{id}` · `POST /requests/{id}/execute` | requests:create | extraction on create; PATCH = human correction; execute → 202, or 409 if already executed (the request is claimed atomically and a request can only ever have one workflow); budget must be at least 1 |
 | workflows | `GET /workflows` · `GET /workflows/{id}` · `GET /workflows/{id}/steps` · `GET /workflows/{id}/audit` | workflows:read | requesters see only their own |
 | | `POST /workflows/{id}/retry` · `POST /workflows/{id}/cancel` | workflows:operate | retry resumes persisted state |
+| fulfilment | `POST /workflows/{id}/goods-receipt` | the requester or workflows:operate | `{quantity, condition_ok, received_on, note}`; the total received so far, so posting again corrects it |
+| | `POST /workflows/{id}/vendor-confirmation` · `POST …/vendor-decline` · `POST …/invoice` | workflows:operate | enter on the vendor's behalf; same bodies as the vendor portal |
+| vendor portal | `GET /vendor-portal/{token}` · `POST …/confirm` · `POST …/decline` · `POST …/invoice` | the signed link | `{eta_date, reference, tracking}` · `{reason}` · `{invoice_number, quantity, unit_price, total}`; 404 for a bad or replaced link, 409 once answered or closed, 60 calls a minute per order |
 | workflow-steps | `GET /workflow-steps/{id}` | workflows:read | node inspector |
 | approvals | `GET /approvals` · `GET /approvals/{id}` · `POST /approvals/{id}/decision` | approvals:read / approvals:decide | approve, reject, modify, escalate; separation of duties enforced |
 | exceptions | `GET /exceptions` · `GET /exceptions/summary` · `GET /exceptions/{id}` | exceptions:read | exception review and resolution |

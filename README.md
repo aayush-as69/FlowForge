@@ -57,19 +57,23 @@ Five business functions ship today:
 ## Features
 
 ### Workflow engine
-- **Reusable engine** with steps, states (`pending`, `running`, `completed`, `failed`, `waiting_human`, `resolved`, `skipped`), conditional skips and persisted context.
-- **Rewind, retry and resume.** Interrupted workflows pick up where they left off after a restart. A background runner executes them on a thread pool with renewable, database-backed leases.
+- **Reusable engine** with steps, states (`pending`, `running`, `completed`, `failed`, `waiting_human`, `waiting_external`, `resolved`, `skipped`), conditional skips and persisted context.
+- **Rewind, retry and resume.** A background runner executes workflows on a thread pool with renewable, database-backed leases. A sweep every 30 seconds picks up any workflow whose process died, once its two-minute lease has run out.
 - **Visual graph and step inspector** to watch each run and inspect every step's inputs and outputs.
 - **Workflow Builder:** a visual canvas that defines functions as data. Drafts are editable, published versions are immutable, and publishing requires passing test cases.
 
 ### Procurement
 - **Natural-language intake:** *"I need a laptop for a new employee joining next Monday. Budget is ₹1,00,000."* becomes a structured request (LLM extraction with a rule-based fallback).
 - **Policy validation** from policy rows interpreted at runtime, not hard-coded.
+- **A plan per request**, worked out from the live policies, the vendors who can supply it, their prices and the deadline. It names the likely approver and the risks, and decides whether outside price research is worth running. With an LLM key, a model can add notes, risks and an extra check; it cannot remove one.
 - **Vendor comparison** with weighted scoring (price, delivery, rating, reliability, warranty, compliance) and price-history anomaly detection.
 - **Level 1 / 2 / 3 decisioning** with a full rule trace:
-  - **Level 1** `auto_execute`: proceeds without human involvement
+  - **Level 1** `auto_execute`: ordered without a human decision
   - **Level 2** `review`: a human reviews before it proceeds
   - **Level 3** `human_decision`: a human makes the call
+- **Budgets that hold under load:** the check and the reservation are one locked operation, made before the order goes out. Cancelling an order gives the money back.
+- **Real vendor answers, deliveries and invoices.** After the PO is issued the workflow waits. The vendor confirms, declines or invoices through a private link (no account), or staff enter it for them; the requester or a manager records what arrived. FlowForge never fills these in.
+- **Three-way match** of order, delivery and invoice: quantity, condition, unit price and total. A difference goes to a manager, and a corrected invoice reruns the match.
 
 ### Market Intelligence (Olostep)
 - A `market_check` step uses [Olostep](https://olostep.com)'s Answers API to research the current market price of the item and the vendor's public reputation.
@@ -96,7 +100,7 @@ Five business functions ship today:
 - **Plain-language explanations** of each run, built only from stored facts.
 
 ### Systems of record and email
-- ERP, accounting, CRM, HR, vendor orders and document storage are **FlowForge-native systems backed by PostgreSQL** (not connections to SAP, Salesforce or Workday). Writes are keyed by natural identity, so retries never double-post. See [docs/SYSTEMS.md](docs/SYSTEMS.md).
+- ERP, accounting, CRM, HR and document storage are **FlowForge-native systems backed by PostgreSQL** (not connections to SAP, Salesforce or Workday). Writes are keyed by natural identity, so retries never double-post. See [docs/SYSTEMS.md](docs/SYSTEMS.md).
 - Email is real through Resend (`RESEND_API_KEY`) or SMTP (`SMTP_HOST`) and simulated and labelled otherwise. Resend sends carry an `Idempotency-Key`; SMTP delivery is at-least-once.
 
 ### Security
@@ -170,7 +174,7 @@ flowchart LR
     D -- "Level 2 / 3" --> H(["Human approval"])
     D -- "Level 1" --> X["Purchase order"]
     H -- "approved" --> X
-    X --> E["ERP update"] --> F["Fulfillment"] --> VF["Verification"] --> OUT(["Complete<br/>full audit trail"])
+    X --> E["ERP update"] --> F(["Vendor confirms<br/>date or declines"]) --> VF(["Delivery + invoice<br/>three-way match"]) --> OUT(["Complete<br/>full audit trail"])
     X -. "failure" .-> EX["Exception engine"]
     EX -. "resume" .-> X
 ```
@@ -302,7 +306,7 @@ runs). Start from [`.env.example`](.env.example).
 | `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | – | SMTP login and From address |
 | `SMTP_STARTTLS` / `SMTP_TIMEOUT` | `1` / `10` | STARTTLS and connection timeout (s) |
 | `SMTP_REDIRECT_TO` | – | Sandbox: deliver every message to one inbox, real recipient in the subject |
-| `APP_URL` | `RENDER_EXTERNAL_URL` | Public base URL for password-reset links. Reset is offered only when this **and** an email provider are set |
+| `APP_URL` | `RENDER_EXTERNAL_URL` | Public base URL for password-reset links and the vendor link in purchase-order emails. Reset is offered only when this **and** an email provider are set |
 | `PASSWORD_RESET_MINUTES` | `30` | Reset link lifetime (single use) |
 | `FORGOT_IP_LIMIT` / `FORGOT_GLOBAL_LIMIT` | `10` / `200` | Reset requests per hour, per client address and overall |
 
