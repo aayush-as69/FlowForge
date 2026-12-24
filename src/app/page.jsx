@@ -10,12 +10,13 @@ const EXAMPLE = [
   ["Vendor evaluation", "5 vendors compared on price, delivery, rating, warranty, reliability. Bluepeak recommended.", "auto"],
   ["Exception", "Bluepeak is 18% above its historical average. No safe alternative found.", "exception"],
   ["Human review", "Reviewer sees what happened, why, the recommendation and options — approves.", "human"],
-  ["Purchase order", "PO issued, posted to ERP (timeout retried automatically), spend committed.", "auto"],
-  ["Verification", "Delivery date, budget and invoice three-way match verified. Outcome recorded.", "auto"],
+  ["Purchase order", "Budget reserved, PO issued to the vendor and posted to the ERP (timeout retried automatically).", "auto"],
+  ["Vendor and delivery", "The vendor confirms a date through a private link. The requester records what arrived.", "human"],
+  ["Verification", "The vendor’s invoice is matched with the order and the recorded delivery. A difference goes to a manager.", "auto"],
 ];
 
 const LEVELS = [
-  ["Level 1", "Auto-execute", "Routine, low-risk work. Invoice matches the PO; order within limits with an approved vendor. FlowForge proceeds and records why.", "bg-emerald-500"],
+  ["Level 1", "Auto-execute", "Routine, low-risk work: an order within limits, from an approved vendor, with every policy satisfied. FlowForge proceeds and records why.", "bg-emerald-500"],
   ["Level 2", "Review", "Ambiguous or unusual. A quote 18% above historical average pauses the workflow and asks a reviewer — with context and a recommendation.", "bg-amber-500"],
   ["Level 3", "Human decision", "High-impact, accountable decisions. The human decides with a written justification; the workflow then continues on its own.", "bg-forge-500"],
 ];
@@ -117,7 +118,7 @@ export default function Landing() {
         <div className="mx-auto grid max-w-6xl gap-8 px-5 py-16 lg:grid-cols-[360px_1fr]">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wide text-accent-600">Procurement · live in the product</div>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight">One sentence in. A verified purchase order out.</h2>
+            <h2 className="mt-2 text-2xl font-semibold tracking-tight">One sentence in. An order placed, received and matched.</h2>
             <blockquote className="mt-5 rounded-md border-l-4 border-accent-500 bg-surface p-4 text-[15px] leading-relaxed text-slate-800 shadow-sm">“I need a laptop for a new employee joining next Monday. Budget is ₹1,00,000.”</blockquote>
             <p className="mt-4 text-sm text-slate-600">Every step below runs through the same workflow engine you can inspect in the product — states, decisions, exceptions and a full audit trail.</p>
           </div>
@@ -125,7 +126,7 @@ export default function Landing() {
             {EXAMPLE.map(([name, text, kind], i) => (
               <li key={name} className="flex gap-3 rounded-md border border-slate-200 bg-surface p-3">
                 <span className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold text-white ${kind === "exception" ? "bg-amber-500" : kind === "human" ? "bg-forge-500" : "bg-emerald-500"}`}>{i + 1}</span>
-                <div><div className="text-sm font-semibold">{name}{kind === "human" && <span className="ml-2 rounded bg-orange-50 px-1.5 py-0.5 text-xs font-semibold text-orange-700">HUMAN JUDGMENT</span>}{kind === "exception" && <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-700">EXCEPTION</span>}</div><div className="text-sm text-slate-600">{text}</div></div>
+                <div><div className="text-sm font-semibold">{name}{kind === "human" && <span className="ml-2 rounded bg-orange-50 px-1.5 py-0.5 text-xs font-semibold text-orange-700">{name === "Human review" ? "HUMAN JUDGMENT" : "VENDOR + REQUESTER"}</span>}{kind === "exception" && <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-700">EXCEPTION</span>}</div><div className="text-sm text-slate-600">{text}</div></div>
               </li>
             ))}
           </ol>
@@ -163,7 +164,7 @@ export default function Landing() {
 
       <section id="benefits" className="border-t border-slate-200 bg-slate-50">
         <div className="mx-auto grid max-w-6xl gap-4 px-5 py-16 sm:grid-cols-2 lg:grid-cols-4">
-          {[["Outcome ownership", "From request to verified delivery — not a chain of disconnected tasks."], ["Exceptions that recover", "Classify, retry, find alternatives, escalate. Workflows resume; they don’t die."], ["Controlled autonomy", "Three levels of execution, configurable policies and permission-bounded tools."], ["Audit by default", "Who did what, why, and what a human decided — for every action."]].map(([t, d]) => (
+          {[["Outcome ownership", "From the request to a recorded delivery and a matched invoice, in one workflow."], ["Exceptions that recover", "Classify, retry, find alternatives, escalate. Workflows resume; they don’t die."], ["Controlled autonomy", "Three levels of execution, configurable policies and permission-bounded tools."], ["Audit by default", "Who did what, why, and what a human decided — for every action."]].map(([t, d]) => (
             <div key={t} className="rounded-lg border border-slate-200 bg-surface p-5"><div className="text-sm font-semibold">{t}</div><p className="mt-1.5 text-sm text-slate-600">{d}</p></div>
           ))}
         </div>
@@ -171,7 +172,7 @@ export default function Landing() {
 
       <section className="ff-dark-panel border-t border-white/5 bg-ink-900 text-white">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-5 py-14 md:flex-row md:items-center">
-          <div><h2 className="text-2xl font-semibold tracking-tight">See a function run itself in under three minutes.</h2><p className="mt-2 text-sm text-slate-400">Submit a request, watch the workflow execute, make the one human decision, read the audit trail.</p></div>
+          <div><h2 className="text-2xl font-semibold tracking-tight">Take one purchase from request to matched invoice.</h2><p className="mt-2 text-sm text-slate-400">Submit a request, make the approval decision, answer as the vendor, record the delivery, read the audit trail.</p></div>
           <Link href="/login" className="rounded-md bg-surface px-5 py-3 text-sm font-semibold text-ink-900 hover:bg-slate-100">Open the product →</Link>
         </div>
         <div className="border-t border-white/10 py-5 text-center text-xs text-slate-500">FlowForge · Automate the function. Not just the task. · Humans handle judgment. FlowForge handles the operational work.</div>

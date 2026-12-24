@@ -133,6 +133,7 @@ function CompaniesView({ out }) {
 export function StepOutput({ step }) {
   const o = step.output;
   if (!o) return <span className="text-xs text-slate-500">No output yet</span>;
+  if (o.waiting_for) return <p className="text-sm text-slate-700">Waiting for: {o.waiting_for.map((w) => titleCase(w).toLowerCase()).join(", ")}.</p>;
   if (step.key === "find_companies" && Array.isArray(o.companies)) return <CompaniesView out={o} />;
   if (step.key === "policy_check") return <PolicyList results={o.results} />;
   if (step.key === "vendor_evaluation" && o.offers) return <div className="space-y-2"><VendorTable offers={o.offers} selectedId={o.selected?.vendor_id} compact /><p className="text-sm text-slate-700">{o.recommendation}</p></div>;

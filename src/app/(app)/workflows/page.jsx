@@ -7,7 +7,7 @@ import { Async, Badge, Button, Card, DataTable, EmptyState, FilterBar, PageHeade
 import { inr, relTime, titleCase } from "@/lib/format";
 import { DATE_RANGES, elapsed, inDateRange, progressPct } from "@/lib/ops";
 
-const STATUSES = [["", "All"], ["active", "Active"], ["waiting_human", "Needs a person"], ["completed", "Completed"], ["failed", "Failed"], ["cancelled", "Cancelled"]];
+const STATUSES = [["", "All"], ["active", "Active"], ["waiting_human", "Needs a person"], ["waiting_external", "Waiting for vendor"], ["completed", "Completed"], ["failed", "Failed"], ["cancelled", "Cancelled"]];
 
 function ProgressCell({ w }) {
   const pct = progressPct(w.progress);

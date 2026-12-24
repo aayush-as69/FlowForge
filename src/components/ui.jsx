@@ -25,7 +25,7 @@ export function Badge({ tone = "slate", children, className }) {
 
 const STATUS = {
   pending: ["slate", "Pending"], running: ["blue", "Running"], completed: ["green", "Completed"], failed: ["red", "Failed"],
-  waiting_human: ["amber", "Waiting for human"], resolved: ["violet", "Resolved"], skipped: ["slate", "Skipped"],
+  waiting_human: ["amber", "Waiting for human"], waiting_external: ["blue", "Waiting for vendor or delivery"], superseded: ["slate", "Withdrawn"], resolved: ["violet", "Resolved"], skipped: ["slate", "Skipped"],
   cancelled: ["slate", "Cancelled"], auto_resolved: ["green", "Auto-resolved"], awaiting_review: ["amber", "Awaiting review"],
   escalated: ["orange", "Escalated"], resolved_by_human: ["violet", "Resolved by human"], rejected: ["slate", "Rejected"],
   retrying: ["blue", "Retrying"], resolving: ["blue", "Recovering"], open: ["amber", "Open"], approved: ["green", "Approved"],

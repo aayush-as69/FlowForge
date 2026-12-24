@@ -14,10 +14,12 @@ import ApprovalPanel from "@/components/ApprovalPanel";
 import AuditTimeline, { humanAction } from "@/components/AuditTimeline";
 import { StepOutput } from "@/components/StepViews";
 import Explanation from "@/components/Explanation";
+import FulfilmentPanel from "@/components/FulfilmentPanel";
 import ExceptionBlock from "@/components/ExceptionBlock";
 import { duration, fmtDate, fmtDateTime, fmtTime, inr, relTime, titleCase } from "@/lib/format";
 
-const ACTIVE = ["pending", "running", "waiting_human"];
+const ACTIVE = ["pending", "running", "waiting_human", "waiting_external"];
+const PLAN_MODE = { skip: ["slate", "planned: skip"], conditional: ["amber", "depends"] };
 
 function Inspector({ step, wf, reload }) {
   const excs = wf.exceptions.filter((e) => e.step_id === step.id);
@@ -79,10 +81,12 @@ function Overview({ wf }) {
             <Kv label="Confidence">{Math.round((r?.confidence || 0) * 100)}% · {r?.extraction_engine}{r?.corrected && <Badge tone="violet" className="ml-1.5">human-corrected</Badge>}</Kv>
           </dl></div>
       </div>
-      <div><h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Plan · what FlowForge intended to do</h3>
+      <div><h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Plan · made for this request{wf.planned_by ? ` by ${wf.planned_by}` : ""}</h3>
         <ol className="space-y-1.5">{wf.plan.map((p, i) => {
           const s = wf.steps.find((x) => x.key === p.step);
-          return <li key={p.step} className="flex gap-2 text-sm"><span className="tnum w-5 text-right text-xs text-slate-500">{i + 1}</span><span className={cn("flex-1", s?.status === "pending" ? "text-slate-500" : "text-slate-800")}>{p.intent}</span>{s && <span className="shrink-0 self-start"><StatusBadge status={s.status} /></span>}</li>;
+          return <li key={p.step} className="flex gap-2 text-sm"><span className="tnum w-5 text-right text-xs text-slate-500">{i + 1}</span><div className={cn("min-w-0 flex-1", s?.status === "pending" ? "text-slate-500" : "text-slate-800")}>{p.intent}{PLAN_MODE[p.mode] && <Badge tone={PLAN_MODE[p.mode][0]} className="ml-1.5">{PLAN_MODE[p.mode][1]}</Badge>}
+            {p.note && <p className="text-xs text-slate-500">AI note: {p.note}</p>}
+            {p.risks?.map((risk) => <p key={risk} className="text-xs text-amber-800">⚠ {risk}</p>)}</div>{s && <span className="shrink-0 self-start"><StatusBadge status={s.status} /></span>}</li>;
         })}</ol></div>
     </div>
   );
@@ -104,7 +108,7 @@ function Decisions({ wf }) {
 }
 
 // Poll quickly while the workflow is moving, slowly while it waits for a person, and not at all once it has finished.
-const workflowPollMs = (wf) => (!wf ? 1500 : ["completed", "failed", "cancelled"].includes(wf.status) ? 0 : wf.status === "waiting_human" ? 6000 : 1500);
+const workflowPollMs = (wf) => (!wf ? 1500 : ["completed", "failed", "cancelled"].includes(wf.status) ? 0 : wf.status.startsWith("waiting_") ? 6000 : 1500);
 
 export default function WorkflowPage() {
   const { id } = useParams();
@@ -120,7 +124,7 @@ export default function WorkflowPage() {
 
   const autoStep = useMemo(() => {
     if (!wf) return null;
-    return wf.steps.find((s) => ["waiting_human", "running", "failed"].includes(s.status)) || [...wf.steps].reverse().find((s) => s.status !== "pending") || wf.steps[0];
+    return wf.steps.find((s) => ["waiting_human", "waiting_external", "running", "failed"].includes(s.status)) || [...wf.steps].reverse().find((s) => s.status !== "pending") || wf.steps[0];
   }, [wf]);
   const selected = wf ? wf.steps.find((s) => s.id === picked) || autoStep : null;
 
@@ -189,6 +193,7 @@ export default function WorkflowPage() {
         <div className="mb-4 space-y-3"><div className="flex items-center gap-2 text-sm font-semibold text-forge-600"><span className="inline-block size-2 rounded-full bg-forge-500 ff-waiting" /> FlowForge is paused — a human decision is needed</div>
           {pendingApprovals.map((a) => <ApprovalPanel key={a.id} approval={a} onDone={state.reload} />)}</div>
       )}
+      {wf.fulfilment && <FulfilmentPanel workflowId={wf.id} fulfilment={wf.fulfilment} requiredDate={wf.request?.required_date} reload={state.reload} />}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
         <Card>
