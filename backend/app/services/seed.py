@@ -16,6 +16,7 @@ from app.models import (Approval, BusinessFunction, Decision, Integration, Organ
                         User, Vendor, Workflow, WorkflowException, WorkflowStep)
 from app.services import approvals as approval_service
 from app.services import audit as audit_service
+from app.services import fulfilment
 from app.services import requests as request_service
 from app.workflows import engine as wf_engine
 
@@ -103,13 +104,13 @@ LAPTOP = {"Apex Technologies": (82_000, 80_000), "Bluepeak Systems": (91_000, 77
 INTEGRATIONS = [
     ("erp", "ERP", "Purchase orders, GL postings and commitments", "FlowForge ERP (system of record)",
      ["Create purchase order", "Post GL commitment", "Read cost centres"]),
-    ("vendor_db", "Vendor Database", "Vendor master data, catalogs, availability and order confirmation", "FlowForge Vendor Master (system of record)",
-     ["Search vendors", "Confirm availability", "Confirm order"]),
+    ("vendor_db", "Vendor Database", "Vendor master data, catalogs and availability", "FlowForge Vendor Master (system of record)",
+     ["Search vendors", "Confirm availability"]),
     ("hr", "HR System", "Employee records, joiners and equipment entitlement", "FlowForge HR Directory (system of record)", ["Verify new hire"]),
     ("crm", "CRM", "Stakeholder, department and cost-centre context", "FlowForge CRM (system of record)", ["Look up stakeholder"]),
     ("email", "Email", "Notifications to vendors and requesters", "Email (simulated until SMTP or Resend is configured)", ["Send email"]),
-    ("accounting", "Accounting", "Budget checks, commitments and invoice matching", "FlowForge Ledger (system of record)",
-     ["Check budget", "Reserve commitment", "Three-way match"]),
+    ("accounting", "Accounting", "Budget reservations and three-way invoice matching", "FlowForge Ledger (system of record)",
+     ["Reserve budget", "Release commitment", "Three-way match"]),
     ("documents", "Document Storage", "Request archives and purchase order documents", "FlowForge Document Store (system of record)", ["Store document"]),
     ("market_intel", "Market Intelligence", "Live web research: market price benchmarks and vendor reputation signals",
      "Olostep (simulated until OLOSTEP_API_KEY is set)", ["Research market price", "Research vendor signals"]),
@@ -233,9 +234,30 @@ HISTORY_TEMPLATES = [
 WEIGHTS = [9, 8, 5, 2, 1, 2, 1, 7, 1]
 
 
+SEED_ACTOR = "Demo data"
+
+
+def _play_vendor(db: Session, wf: Workflow, overcharge: float = 0) -> None:
+    """Answer for the vendor and the receiver in seeded history. The rows say so: source 'seed', recorded by 'Demo data'."""
+    st = fulfilment.state(db, wf)
+    po = fulfilment.po_for(db, wf)
+    if st["can_confirm"]:
+        fulfilment.record_confirmation(db, wf, actor=SEED_ACTOR, source="seed", eta_date=utcnow().date() + timedelta(days=po.vendor.delivery_days),
+                                       reference=f"SO-{4000 + po.id}")
+    elif st["can_receive"]:
+        fulfilment.record_receipt(db, wf, actor=SEED_ACTOR, source="seed", quantity=po.quantity)
+        unit = round(po.unit_price * (1 + overcharge))
+        fulfilment.record_invoice(db, wf, actor=SEED_ACTOR, source="seed", invoice_number=f"INV-{7000 + po.id}", quantity=po.quantity,
+                                  unit_price=unit, total=unit * po.quantity)
+
+
 def _decide_all(db: Session, wf: Workflow, users: dict[str, User], rng: random.Random) -> None:
-    for _ in range(6):
+    for _ in range(9):
         db.refresh(wf)
+        if wf.status == "waiting_external":
+            _play_vendor(db, wf)
+            wf_engine.run(db, wf.id)
+            continue
         if wf.status != "waiting_human":
             return
         approval = db.query(Approval).filter(Approval.workflow_id == wf.id, Approval.status == "pending").first()
@@ -336,9 +358,13 @@ def _seed_inflight(db: Session, users: dict[str, User]) -> None:
         with audit_service.clock_offset(timedelta(minutes=22)):
             approval_service.decide(db, approval, users["approver"], "escalate",
                                     "Premium is material and I would like a manager to own this call", None)
-    failed = launch("karthik", "Need 6 docking stations for the design team. Budget ₹30,000. Required by next Friday.", ["invoice_mismatch"], minutes=55)
-    db.refresh(failed)
-    for w, mins in ((wf, 38), (wf2, 22), (failed, 55)):
+    disputed = launch("karthik", "Need 6 docking stations for the design team. Budget ₹30,000. Required by next Friday.", minutes=55)
+    with audit_service.clock_offset(timedelta(minutes=54)):  # this vendor invoices more than it quoted
+        for _ in range(2):
+            db.refresh(disputed)
+            _play_vendor(db, disputed, overcharge=0.043)
+            wf_engine.run(db, disputed.id)
+    for w, mins in ((wf, 38), (wf2, 22), (disputed, 55)):
         _shift(db, w, timedelta(minutes=mins))
     db.commit()
 

@@ -9,6 +9,8 @@ from app.services import requests as rs
 from app.workflows import engine, registry
 from app.workflows.types import ApprovalSpec, FlowException, StepDef, StepResult, WorkflowDefinition
 
+from tests.helpers import play_vendor
+
 CALLS = {"flaky": 0, "resolver": 0}
 
 
@@ -192,7 +194,9 @@ def test_primary_demo_end_to_end(db, users):
     approvals.decide(db, a2, users["manager"], "approve", None, None)
     engine.run(db, wf.id)
     db.refresh(wf)
-    # 3) execution incl. ERP timeout retried automatically
+    # 3) execution incl. ERP timeout retried automatically, then the vendor and the receiver do their part
+    assert wf.status == "waiting_external", wf.error
+    play_vendor(db, wf)
     assert wf.status == "completed", wf.error
     po = db.query(PurchaseOrder).filter_by(workflow_id=wf.id).one()
     assert po.vendor.name == "Bluepeak Systems" and po.total == 91_000 and po.erp_ref and po.accounting_ref
@@ -205,7 +209,7 @@ def test_primary_demo_end_to_end(db, users):
 
 def test_routine_purchase_is_fully_autonomous(db, users):
     wf = run_request(db, users, "Need 5 wireless keyboard and mouse sets for the support team. Budget ₹20,000. Needed by next Friday.")
-    assert wf.status == "completed" and db.query(Approval).filter_by(workflow_id=wf.id).count() == 0
+    assert play_vendor(db, wf).status == "completed" and db.query(Approval).filter_by(workflow_id=wf.id).count() == 0
     assert statuses(db, wf)["approval"] == "skipped"
 
 
@@ -228,6 +232,7 @@ def test_vendor_unavailable_recovers_with_alternative_and_recalculation(db, user
     db.refresh(wf)
     exc = db.query(WorkflowException).filter_by(workflow_id=wf.id, code="VENDOR_UNAVAILABLE").one()
     assert exc.status == "auto_resolved" and "alternative" in exc.resolution.lower()
+    play_vendor(db, wf)
     assert wf.status == "completed", wf.error
 
 
@@ -255,7 +260,7 @@ def test_level3_requires_justification_and_changed_policy_changes_decision(db, u
                                    {"min_amount": 10**8} if p.rule_type == "human_decision_limit" else {"amount": 10**8})}
     db.commit()
     wf2 = run_request(db, users, "Purchase 4 network switches for the Pune office. Budget ₹3,80,000. Required by next Friday.")
-    assert wf2.status == "completed" and db.query(Approval).filter_by(workflow_id=wf2.id).count() == 0
+    assert play_vendor(db, wf2).status == "completed" and db.query(Approval).filter_by(workflow_id=wf2.id).count() == 0
 
 
 def test_permission_boundary_blocks_destructive_tool(db, users):

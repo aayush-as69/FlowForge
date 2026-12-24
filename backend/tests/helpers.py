@@ -1,10 +1,14 @@
 """Shared test helpers: logging in as demo users, creating users, driving requests and approvals."""
+from datetime import timedelta
+
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
+from app.core.db import utcnow
 from app.core.security import hash_password
 from app.main import app
 from app.models import User, Vendor
+from app.services import fulfilment
 from app.services import requests as rs
 from app.workflows import engine as wf_engine
 
@@ -59,4 +63,19 @@ def run_request(db, users, text, who="requester"):
     req = rs.create_request(db, users[who], text=text, fields=None, source="text", demo_faults=[])
     wf = rs.start_workflow(db, req, users[who], step_delay=0)
     wf_engine.run(db, wf.id)
+    return wf
+
+
+def play_vendor(db, wf, *, confirm=None, receipt=None, invoice=None):
+    """Do what the vendor and the receiver do after a PO goes out, then let the workflow continue."""
+    db.expire_all()
+    po = fulfilment.po_for(db, wf)
+    if fulfilment.state(db, wf)["can_confirm"]:
+        fulfilment.record_confirmation(db, wf, actor="Vendor", source="vendor_portal", **{"eta_date": utcnow().date() + timedelta(days=1), **(confirm or {})})
+        wf_engine.run(db, wf.id)
+    fulfilment.record_receipt(db, wf, actor="Ananya Rao", **{"quantity": po.quantity, **(receipt or {})})
+    bill = {"invoice_number": f"INV-{po.id}", "quantity": po.quantity, "unit_price": po.unit_price, "total": po.total, **(invoice or {})}
+    fulfilment.record_invoice(db, wf, actor="Vendor", source="vendor_portal", **bill)
+    wf_engine.run(db, wf.id)
+    db.refresh(wf)
     return wf

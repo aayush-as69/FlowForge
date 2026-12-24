@@ -65,6 +65,38 @@ class RequestUpdate(RequestFields):
     pass
 
 
+class VendorConfirmIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    eta_date: date
+    reference: str | None = Field(default=None, max_length=80)
+    tracking: str | None = Field(default=None, max_length=80)
+
+
+class VendorDeclineIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class InvoiceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    invoice_number: str = Field(min_length=1, max_length=60)
+    quantity: int = Field(ge=1, le=100_000)
+    unit_price: int = Field(ge=1, le=1_000_000_000)
+    total: int = Field(ge=1, le=2_000_000_000)
+
+
+class ReceiptIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    quantity: int = Field(ge=0, le=100_000)
+    condition_ok: bool = True
+    received_on: date | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+
 class DecisionIn(BaseModel):
     action: Literal["approve", "reject", "modify", "escalate"]
     note: str | None = Field(default=None, max_length=2000)

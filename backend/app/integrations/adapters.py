@@ -1,5 +1,5 @@
 """Integration layer. Each enterprise system is an adapter behind a small interface.
-ERP, accounting, CRM, HR, document storage and vendor orders are FlowForge-native systems of record backed by the
+ERP, accounting, CRM, HR and document storage are FlowForge-native systems of record backed by the
 database (see ``native.py``); email, market intelligence and company data are live when their provider is configured.
 Another provider only needs to implement the same methods and be registered under the same key (see ADAPTER_CLASSES)."""
 from __future__ import annotations
@@ -76,8 +76,8 @@ class AccountingAdapter(NativeAdapter):
     def reserve_commitment(self, po_number: str, amount: int, cost_center: str | None = None, idempotency_key: str | None = None) -> dict:
         return native.reserve_commitment(self.db, self.org_id, po_number, amount, cost_center, idempotency_key)
 
-    def match_invoice(self, po_number: str, amount: int, simulate_mismatch: bool = False) -> dict:
-        return native.match_invoice(self.db, self.org_id, po_number, amount, simulate_mismatch)
+    def match_invoice(self, po_number: str, ordered_quantity: int, unit_price: int) -> dict:
+        return native.match_invoice(self.db, self.org_id, po_number, ordered_quantity, unit_price)
 
     def release_payment(self, po_number: str, idempotency_key: str | None = None) -> dict:  # destructive: never granted to the agent
         return {"released": True, "idempotency_key": idempotency_key}
@@ -281,10 +281,6 @@ class VendorDBAdapter(NativeAdapter):
         vendor = self.db.get(Vendor, vendor_id)
         ok = bool(vendor and vendor.available) and not simulate_outage
         return {"vendor_id": vendor_id, "available": ok, "stock": "in stock" if ok else "stock-out / outage reported"}
-
-    def confirm_order(self, po_number: str, vendor_id: int, idempotency_key: str | None = None) -> dict:
-        vendor = self.db.get(Vendor, vendor_id)
-        return native.confirm_vendor_order(self.db, self.org_id, po_number, vendor_id, vendor.delivery_days if vendor else 5, idempotency_key)
 
 
 class DocumentStorageAdapter(NativeAdapter):

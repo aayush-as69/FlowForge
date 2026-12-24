@@ -135,9 +135,9 @@ def test_api_stats_and_throughput_aggregated_in_sql_match_python(db):
 
 
 def test_requester_dashboard_lists_only_their_own_workflows_and_activity(db, users):
-    from tests.helpers import ROUTINE, add_user, run_request
+    from tests.helpers import ROUTINE, add_user, play_vendor, run_request
 
-    mine = run_request(db, users, ROUTINE)  # started by the seeded "requester"
+    mine = play_vendor(db, run_request(db, users, ROUTINE))  # started by the seeded "requester"
     theirs = run_request(db, users, ROUTINE, who="karthik")
     other_pw = add_user(db, org_id=users["requester"].org_id, email="newbie@flowforge.demo", role="requester")
 

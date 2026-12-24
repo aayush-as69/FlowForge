@@ -187,7 +187,7 @@ def list_functions(db: Session = Depends(get_db), user=Depends(require("workflow
         by_status = counts.get(f.key, {})
         out.append({"key": f.key, "name": f.name, "description": f.description, "status": f.status, "outcome": f.outcome,
                     "stats": {"total": sum(by_status.values()),
-                              "active": sum(by_status.get(x, 0) for x in ("pending", "running", "waiting_human")),
+                              "active": sum(by_status.get(x, 0) for x in ("pending", "running", "waiting_human", "waiting_external")),
                               "completed": by_status.get("completed", 0)} if f.status == "active" else None})
     return out
 

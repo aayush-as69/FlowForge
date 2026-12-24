@@ -3,7 +3,9 @@ from fastapi.testclient import TestClient
 
 from app.core.config import settings
 from app.main import app
-from app.models import Request
+from app.models import Request, Workflow
+
+from tests.helpers import play_vendor
 
 
 def client_for(role: str | None):
@@ -116,6 +118,7 @@ def test_full_flow_through_api_with_human_decisions(db):
     assert approver.post(f"/api/approvals/{a2['id']}/decision", json={"action": "approve"}).status_code == 403
     assert manager.post(f"/api/approvals/{a2['id']}/decision", json={"action": "approve", "note": "fine"}).status_code == 200
 
+    play_vendor(db, db.get(Workflow, wf_id))
     wf = admin.get(f"/api/workflows/{wf_id}").json()
     assert wf["status"] == "completed" and wf["purchase_order"]["erp_ref"]
     assert len(wf["approvals"]) == 2 and len(wf["decisions"]) >= 4 and len(wf["exceptions"]) == 2
@@ -147,4 +150,5 @@ def test_disconnected_integration_triggers_exception_engine_and_retry(db):
     admin.patch("/api/integrations/documents", json={"status": "connected"})
     a = admin.get("/api/approvals").json()["items"][0]
     assert admin.post(f"/api/approvals/{a['id']}/decision", json={"action": "approve", "note": "reconnected"}).status_code == 200
+    play_vendor(db, db.get(Workflow, wf_id))
     assert admin.get(f"/api/workflows/{wf_id}").json()["status"] == "completed"

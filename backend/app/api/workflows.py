@@ -3,6 +3,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
 
 from app.api import serializers as ser
+from app.api.fulfilment import view as fulfilment_view
 from app.core.db import get_db
 from app.core.security import require
 from app.models import Approval, AuditEvent, Request, Workflow, WorkflowStep
@@ -32,7 +33,7 @@ def list_workflows(status: str | None = None, function: str | None = None, q: st
     if user.role == "requester":
         query = query.join(Request, Request.id == Workflow.request_id).filter(Request.requester_id == user.id)
     if status == "active":
-        query = query.filter(Workflow.status.in_(["pending", "running", "waiting_human"]))
+        query = query.filter(Workflow.status.in_(["pending", "running", "waiting_human", "waiting_external"]))
     elif status:
         query = query.filter(Workflow.status == status)
     if function:
@@ -64,6 +65,8 @@ def get_workflow(wid: int, db: Session = Depends(get_db), user=Depends(require("
     for a in detail["approvals"]:
         problem = approval_service.can_decide(user, db.get(Approval, a["id"]), wf)
         a["can_decide"], a["cannot_decide_reason"] = problem is None, problem
+    detail["planned_by"] = (wf.context or {}).get("planned_by")
+    detail["fulfilment"] = fulfilment_view(db, wf, user)
     return detail
 
 

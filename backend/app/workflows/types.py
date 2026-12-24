@@ -38,7 +38,7 @@ class ApprovalSpec:
 
 @dataclass
 class StepResult:
-    status: str = "completed"  # completed | skipped | wait_human
+    status: str = "completed"  # completed | skipped | wait_human | wait_external
     output: dict = field(default_factory=dict)
     decision: str | None = None
     reason: str | None = None
@@ -55,6 +55,8 @@ class StepDef:
     action: str = ""
     input_fn: Callable[["StepContext"], dict] | None = None
     allowed_tools: tuple[str, ...] = ()
+    # For steps that return wait_external: has what the step waits for arrived?
+    ready_fn: Callable[["StepContext"], bool] | None = None
 
 
 @dataclass
@@ -66,6 +68,7 @@ class WorkflowDefinition:
     agent_scopes: frozenset[str] = frozenset()
     completion_criteria: Callable[[Session, Any], list[str]] = lambda db, wf: []
     plan_fn: Callable[[Any], list[dict]] | None = None
+    on_cancel: Callable[[Session, Any], None] | None = None  # undo reservations; must be safe to call twice
 
     def step(self, key: str) -> StepDef:
         for s in self.steps:

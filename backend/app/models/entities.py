@@ -129,7 +129,7 @@ class Workflow(Base):
     created_by: Mapped[int | None] = mapped_column(_fk("users.id"), nullable=True)
     title: Mapped[str] = mapped_column(String(300))
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
-    # pending|running|waiting_human|completed|failed|cancelled
+    # pending|running|waiting_human|waiting_external|completed|failed|cancelled
     current_step_key: Mapped[str | None] = mapped_column(String(60), nullable=True)
     context: Mapped[dict] = mapped_column(JSON, default=dict)  # persisted working state (resumable)
     plan: Mapped[list] = mapped_column(JSON, default=list)
@@ -158,7 +158,7 @@ class WorkflowStep(Base):
     position: Mapped[int] = mapped_column(Integer)
     kind: Mapped[str] = mapped_column(String(30), default="automated")  # automated|decision|approval
     status: Mapped[str] = mapped_column(String(20), default="pending")
-    # pending|running|completed|failed|waiting_human|resolved|skipped
+    # pending|running|completed|failed|waiting_human|waiting_external|resolved|skipped
     action: Mapped[str | None] = mapped_column(Text, nullable=True)
     input: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     output: Mapped[dict | None] = mapped_column(JSON, nullable=True)
@@ -225,7 +225,7 @@ class Approval(Base):
     options: Mapped[list] = mapped_column(JSON, default=list)
     assigned_role: Mapped[str] = mapped_column(String(30), default="approver")
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
-    # pending|approved|rejected|modified
+    # pending|approved|rejected|modified|superseded
     escalated: Mapped[bool] = mapped_column(Boolean, default=False)
     decided_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     decided_by_role: Mapped[str | None] = mapped_column(String(30), nullable=True)
@@ -336,7 +336,7 @@ class PurchaseOrder(Base):
     unit_price: Mapped[int] = mapped_column(Integer)
     total: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(3), default="INR")
-    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft|issued|confirmed|fulfilled
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft|issued|confirmed|declined|fulfilled|cancelled
     erp_ref: Mapped[str | None] = mapped_column(String(60), nullable=True)
     accounting_ref: Mapped[str | None] = mapped_column(String(60), nullable=True)
     document_ref: Mapped[str | None] = mapped_column(String(120), nullable=True)
@@ -431,7 +431,7 @@ class LedgerEntry(Base):
                       Index("ix_ledger_org_cost_center", "org_id", "cost_center"))
     id: Mapped[int] = mapped_column(primary_key=True)
     org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
-    kind: Mapped[str] = mapped_column(String(20))  # commitment|invoice
+    kind: Mapped[str] = mapped_column(String(20))  # commitment|released|invoice
     reference: Mapped[str] = mapped_column(String(80))
     po_number: Mapped[str] = mapped_column(String(40))
     cost_center: Mapped[str | None] = mapped_column(String(40), nullable=True)
@@ -461,7 +461,45 @@ class VendorConfirmation(Base):
     org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
     po_number: Mapped[str] = mapped_column(String(40))
     vendor_id: Mapped[int] = mapped_column(Integer)
-    confirmation: Mapped[str] = mapped_column(String(40))
-    tracking: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(20), default="confirmed")  # confirmed|declined
+    confirmation: Mapped[str | None] = mapped_column(String(80), nullable=True)  # the vendor's own order reference
+    tracking: Mapped[str | None] = mapped_column(String(80), nullable=True)
     eta_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source: Mapped[str] = mapped_column(String(20), default="vendor_portal")  # vendor_portal|staff|seed|generated (before 0008)
+    recorded_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GoodsReceipt(Base):
+    """What a person counted when the order arrived. One row per purchase order, holding the total received so far."""
+    __tablename__ = "goods_receipts"
+    __table_args__ = (UniqueConstraint("org_id", "po_number", name="uq_goods_receipts_org_po"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
+    po_number: Mapped[str] = mapped_column(String(40))
+    quantity: Mapped[int] = mapped_column(Integer)
+    condition_ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    received_on: Mapped[date] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source: Mapped[str] = mapped_column(String(20), default="staff")
+    recorded_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class VendorInvoice(Base):
+    """The invoice as the vendor stated it. A corrected invoice replaces the row; every version stays in the audit trail."""
+    __tablename__ = "vendor_invoices"
+    __table_args__ = (UniqueConstraint("org_id", "po_number", name="uq_vendor_invoices_org_po"),
+                      UniqueConstraint("org_id", "vendor_id", "invoice_number", name="uq_vendor_invoices_org_vendor_number"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(_fk("organizations.id"))
+    po_number: Mapped[str] = mapped_column(String(40))
+    vendor_id: Mapped[int] = mapped_column(Integer)
+    invoice_number: Mapped[str] = mapped_column(String(60))
+    quantity: Mapped[int] = mapped_column(Integer)
+    unit_price: Mapped[int] = mapped_column(Integer)
+    total: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(20), default="vendor_portal")
+    recorded_by: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

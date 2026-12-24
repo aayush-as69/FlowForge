@@ -9,12 +9,11 @@ from app.integrations.adapters import (
     NATIVE_KEYS, AccountingAdapter, CRMAdapter, DocumentStorageAdapter, ERPAdapter, HRAdapter, IntegrationTimeout, VendorDBAdapter,
 )
 from app.models import (
-    CostCenter, Employee, ErpDocument, Integration, LedgerEntry, Organization, PurchaseOrder, Stakeholder, StoredDocument, Vendor,
-    VendorConfirmation,
+    CostCenter, Employee, ErpDocument, Integration, LedgerEntry, Organization, PurchaseOrder, Stakeholder, StoredDocument, VendorConfirmation, VendorInvoice,
 )
 from app.services import seed
 
-from tests.helpers import ROUTINE, run_request
+from tests.helpers import ROUTINE, run_request, play_vendor
 
 
 @pytest.fixture()
@@ -61,16 +60,6 @@ def test_an_unknown_cost_centre_is_created_with_the_default_budget(db, org):
     out = AccountingAdapter(db, org).check_budget(1_000, "CC-NEW-9")
     assert out["cost_center"] == "CC-NEW-9" and out["annual_budget"] == 4_800_000
     assert db.query(CostCenter).filter_by(org_id=org, code="CC-NEW-9").count() == 1
-
-
-def test_invoice_match_compares_with_the_erp_po_and_a_rerun_clears_the_demo_variance(db, org):
-    ERPAdapter(db, org).create_purchase_order({"po_number": "PO-7", "total": 100_000})
-    acc = AccountingAdapter(db, org)
-    bad = acc.match_invoice("PO-7", 999, simulate_mismatch=True)
-    assert bad["matched"] is False and bad["po_total"] == 100_000 and bad["variance"] == 4_300 and bad["invoice_total"] == 104_300
-    good = acc.match_invoice("PO-7", 999)  # the fault is consumed once; the retry matches
-    assert good["matched"] is True and good["variance"] == 0 and good["invoice_ref"] == bad["invoice_ref"]
-    assert db.query(LedgerEntry).filter_by(org_id=org, kind="invoice", po_number="PO-7").count() == 1
 
 
 def test_crm_returns_the_directory_record_and_remembers_it(db, org, users):
@@ -125,15 +114,6 @@ def test_documents_are_not_readable_across_organisations(db, org):
     assert DocumentStorageAdapter(db, other.id).read(ref) is None
 
 
-def test_vendor_order_confirmation_is_persisted_once(db, org):
-    vendor = db.query(Vendor).filter_by(org_id=org).first()
-    adapter = VendorDBAdapter(db, org)
-    first = adapter.confirm_order("PO-5", vendor.id)
-    again = adapter.confirm_order("PO-5", vendor.id)
-    assert first["confirmation"] == again["confirmation"] and first["eta_days"] == vendor.delivery_days
-    assert db.query(VendorConfirmation).filter_by(org_id=org, po_number="PO-5").count() == 1
-
-
 def test_native_adapters_report_real_health_and_a_missing_database_is_tolerated(db, org):
     for cls in (ERPAdapter, AccountingAdapter, HRAdapter, CRMAdapter, VendorDBAdapter, DocumentStorageAdapter):
         info = cls(db, org).health()
@@ -162,7 +142,7 @@ def test_existing_organisations_are_upgraded_from_the_simulated_labels(db, org):
 
 
 def test_a_procurement_run_writes_to_every_system_of_record(db, users, org):
-    wf = run_request(db, users, ROUTINE)
+    wf = play_vendor(db, run_request(db, users, ROUTINE))
     po = db.query(PurchaseOrder).filter_by(workflow_id=wf.id).one()
     assert po.erp_ref and po.accounting_ref
     erp = db.query(ErpDocument).filter_by(org_id=org, po_number=po.po_number).one()
@@ -170,6 +150,7 @@ def test_a_procurement_run_writes_to_every_system_of_record(db, users, org):
     assert erp.reference == po.erp_ref and ledger.reference == po.accounting_ref and ledger.amount == po.total
     assert ledger.cost_center == "CC-ENG-204" and erp.gl_account == "5010-IT-HARDWARE"
     assert db.query(VendorConfirmation).filter_by(org_id=org, po_number=po.po_number).count() == 1
+    assert db.query(VendorInvoice).filter_by(org_id=org, po_number=po.po_number).one().total == po.total
     assert db.query(StoredDocument).filter_by(org_id=org).count() >= 1
     committed = adapters.AccountingAdapter(db, org).check_budget(0, "CC-ENG-204")["committed"]
     assert committed == po.total

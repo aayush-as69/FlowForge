@@ -146,7 +146,7 @@ def test_adapter_registered_and_tool_scope_granted():
 # ---------------------------------------------------------------- the market_check step inside the real workflow
 from app.models import AuditEvent  # noqa: E402
 from app.workflows import engine as wf_engine  # noqa: E402
-from tests.helpers import ROUTINE, run_request  # noqa: E402
+from tests.helpers import play_vendor, ROUTINE, run_request  # noqa: E402
 
 
 def _step(db, wf, key):
@@ -162,7 +162,7 @@ def test_workflow_runs_market_step_in_simulated_mode_without_changing_outcome(db
     wf = run_request(db, users, ROUTINE)
     step = _step(db, wf, "market_check")
     assert step.status == "completed" and step.output["engine"] == "simulated" and step.output["flag"] is False
-    assert wf.status == "completed"  # a routine order stays fully autonomous
+    assert play_vendor(db, wf).status == "completed"  # a routine order stays fully autonomous
     assert "market.benchmarked" in _audit_actions(db, wf)
 
 
@@ -198,7 +198,7 @@ def test_unavailable_research_is_skipped_and_workflow_completes(db, users, live)
     live.setattr(olostep, "OlostepClient", Down)
     wf = run_request(db, users, ROUTINE)
     step = _step(db, wf, "market_check")
-    assert step.status == "skipped" and wf.status == "completed"
+    assert step.status == "skipped" and play_vendor(db, wf).status == "completed"
     assert wf.context["market"]["status"] == "unavailable"
 
 

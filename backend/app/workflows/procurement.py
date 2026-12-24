@@ -4,25 +4,24 @@ Nothing here is engine logic — it only declares steps, handlers and exception 
 (finance ops, onboarding, collections…) defines its own WorkflowDefinition and reuses every engine."""
 from __future__ import annotations
 
-from datetime import date
-
 from sqlalchemy.orm import Session
 
-from app.agents import explain
+from app.agents import explain, planner
 from app.agents.planner import build_plan
 from app.core.config import settings
 from app.core.db import utcnow
 from app.decisions.engine import DecisionConfig, decide
 from app.exceptions.engine import ExceptionSpec, ResolverResult, register as register_exception
 from app.integrations.email_templates import compose
-from app.models import Decision, Organization, Policy, PurchaseOrder, WorkflowException
-from app.services import market_benchmark, policy_engine, vendor_scoring
+from app.integrations import native
+from app.models import Decision, Organization, Policy, PurchaseOrder, Vendor, WorkflowException
+from app.services import fulfilment, market_benchmark, policy_engine, vendor_scoring
 from app.services.policy_engine import inr
 from app.workflows import registry
 from app.workflows.types import ApprovalSpec, FlowException, StepContext, StepDef, StepResult, WorkflowDefinition
 
 AGENT_SCOPES = frozenset({
-    "documents:write", "crm:read", "hr:read", "vendors:read", "vendors:write",
+    "documents:write", "crm:read", "hr:read", "vendors:read",
     "accounting:read", "accounting:write", "erp:write", "email:send", "market:read",
 })  # deliberately excludes payments:release
 
@@ -85,7 +84,12 @@ def understand(sctx: StepContext) -> StepResult:
     sctx.audit("request.extracted", actor_type="ai", actor=f"Extraction Agent ({r.extraction_engine})",
                input={"text": r.raw_text[:300]}, output=extracted, reason=f"Confidence {int(r.confidence * 100)}%"
                + (" — corrected by a human before execution" if r.corrected else ""), status="understood")
-    sctx.set(stakeholder=stakeholder)
+    plan, planned_by = planner.refine(sctx.workflow.plan, r)
+    sctx.workflow.plan = plan
+    sctx.set(stakeholder=stakeholder, planned_by=planned_by)
+    sctx.audit("plan.prepared", actor_type="ai", actor=f"Planner ({planned_by})",
+               output={"skips": [p["step"] for p in plan if p.get("mode") == "skip"], "risks": next((p["risks"] for p in plan if p.get("risks")), [])},
+               status="planned")
     return StepResult(
         output={"extracted": extracted, "stakeholder": stakeholder, "confidence": r.confidence,
                 "engine": r.extraction_engine, "human_corrected": r.corrected, "notes": r.extraction_notes,
@@ -96,8 +100,7 @@ def understand(sctx: StepContext) -> StepResult:
 def policy_check(sctx: StepContext) -> StepResult:
     r = sctx.request
     hr_verified = None
-    text = (r.purpose or "").lower()
-    if any(k in text for k in ("new employee", "new hire", "joining", "onboard", "joiner")):
+    if planner.needs_hr_check(r.purpose):
         hr = sctx.tool("hr.verify_new_hire", requester=r.requester.name, purpose=r.purpose)
         hr_verified = hr["verified"]
     facts = _facts(sctx, hr_verified=hr_verified)
@@ -174,6 +177,12 @@ def market_check(sctx: StepContext) -> StepResult:
     """Market Intelligence Agent: research the live market price and the vendor's public reputation (Olostep), then let
     deterministic code judge the evidence. Best effort: if research is unavailable the workflow carries on without it."""
     r, sel = sctx.request, sctx.ctx["selected"]
+    cfg = DecisionConfig.from_policies(_policies(sctx.db, sctx.workflow.org_id))
+    # The plan was made for the vendor that led at the time, so its reason to skip is checked again on the actual offer.
+    if planner.mode(sctx.workflow.plan, "market_check") == "skip" and not planner.needs_market_check(sel["total"], sel["price_delta_pct"], cfg):
+        reason = f"{inr(sel['total'])} is a small order and {sel['name']}'s price is in line with its own history"
+        sctx.set(market={"status": "not_needed", "reason": reason, "flag": False})
+        return StepResult(status="skipped", output={"status": "not_needed", "reason": reason}, decision="Not needed (planned)", reason=reason)
     try:
         price = sctx.tool("market.research_price", item=r.item or r.category, category=r.category)
         signals = sctx.tool("market.vendor_signals", vendor_name=sel["name"])
@@ -267,31 +276,38 @@ def purchase_order(sctx: StepContext) -> StepResult:
                             {"vendor_id": sel["vendor_id"], "vendor": sel["name"], "offers": ctx.get("offers", []),
                              "days": _days_until(r), "budget": r.budget})
     cost_center = (ctx.get("stakeholder") or {}).get("cost_center", "CC-GENERAL")
-    budget = sctx.tool("accounting.check_budget", amount=sel["total"], cost_center=cost_center)
-    if not budget["available"]:
-        raise FlowException("BUDGET_UNAVAILABLE", f"Cost centre {cost_center} lacks budget for {inr(sel['total'])}")
+    po_number = f"PO-{utcnow().year}-{sctx.workflow.id:05d}"
     po = _po_for(sctx)
+    if po is not None:
+        po_number = po.po_number
+    # Reserved before the order goes out: two runs can no longer both pass a check and then overspend together.
+    budget = sctx.tool("accounting.reserve_commitment", po_number=po_number, amount=sel["total"], cost_center=cost_center)
     if po is None:
-        po = PurchaseOrder(workflow_id=sctx.workflow.id, vendor_id=sel["vendor_id"], po_number=f"PO-{utcnow().year}-{sctx.workflow.id:05d}",
+        po = PurchaseOrder(workflow_id=sctx.workflow.id, vendor_id=sel["vendor_id"], po_number=po_number,
                            item=r.item or r.category, quantity=r.quantity, unit_price=sel["unit_price"], total=sel["total"],
                            currency=r.currency, status="draft")
         sctx.db.add(po)
     po.vendor_id, po.unit_price, po.total = sel["vendor_id"], sel["unit_price"], sel["total"]
+    po.accounting_ref, po.expected_delivery = budget["accounting_ref"], None
     doc = sctx.tool("documents.store", name=f"{po.po_number}.pdf", content=f"{po.po_number}|{po.item}|{po.quantity}|{po.total}")
     po.document_ref, po.status = doc["ref"], "issued"
     sctx.db.flush()
-    sctx.tool("email.send", to=f"orders@{sel['name'].lower().replace(' ', '')}.example",
+    vendor = sctx.db.get(Vendor, sel["vendor_id"])
+    link = fulfilment.vendor_link(po)
+    delivery = sctx.tool(
+              "email.send", to=vendor.contact_email or f"orders@{sel['name'].lower().replace(' ', '')}.example",
               subject=f"Purchase order {po.po_number}: {po.quantity} × {po.item} ({inr(po.total)})",
               body=compose(greeting=f"Hello {sel['name']} team,",
-                           intro="Please supply the items below and confirm the delivery date.",
+                           intro="Please confirm that you can supply the items below, and by when.",
                            details=[("PO number", po.po_number), ("Item", po.item), ("Quantity", po.quantity),
                                     ("Unit price", inr(po.unit_price)), ("Total", inr(po.total))],
-                           action="Reply to your usual FlowForge contact to confirm availability and delivery.",
+                           action=(f"Confirm or decline the order, and send your invoice, here: {link}" if link else
+                                   "Reply to your usual contact to confirm the delivery date."),
                            org_name=_org_name(sctx)))
     sctx.set(po_number=po.po_number)
     return StepResult(output={"po_number": po.po_number, "vendor": sel["name"], "total": po.total, "document": doc["ref"],
-                              "budget_check": budget}, decision=f"Issued {po.po_number}",
-                      reason=f"{sel['name']} confirmed availability; {cost_center} has budget")
+                              "budget_reservation": budget, "email_delivery": delivery["delivery"]}, decision=f"Issued {po.po_number}",
+                      reason=f"{inr(po.total)} reserved from {budget['cost_center']}, then the order was issued to {sel['name']}")
 
 
 def _org_name(sctx: StepContext) -> str | None:
@@ -310,48 +326,87 @@ def erp_update(sctx: StepContext) -> StepResult:
                       reason=f"PO posted as {erp['erp_ref']}; commitment {acc['accounting_ref']}")
 
 
+def _confirmation_ready(sctx: StepContext) -> bool:
+    return fulfilment.confirmation(sctx.db, sctx.workflow, _po_for(sctx)) is not None
+
+
 def fulfillment(sctx: StepContext) -> StepResult:
     po, r = _po_for(sctx), sctx.request
-    conf = sctx.tool("vendors.confirm_order", po_number=po.po_number, vendor_id=po.vendor_id)
+    conf = fulfilment.confirmation(sctx.db, sctx.workflow, po)
+    if conf is None:
+        return StepResult(status="wait_external", output={"waiting_for": ["vendor_confirmation"], "po_number": po.po_number},
+                          decision=f"Waiting for {po.vendor.name}", reason=f"{po.vendor.name} has not confirmed {po.po_number} yet")
+    if conf.status == "declined":
+        po.status = "declined"
+        raise FlowException("VENDOR_DECLINED", f"{po.vendor.name} declined {po.po_number}: {conf.note}",
+                            {"vendor_id": po.vendor_id, "vendor": po.vendor.name, "answered_at": conf.created_at.isoformat(),
+                             "offers": sctx.ctx.get("offers", []), "days": _days_until(r), "budget": r.budget})
+    late = bool(r.required_date and conf.eta_date and conf.eta_date > r.required_date)
+    accepted = {"vendor_id": po.vendor_id, "eta": str(conf.eta_date)}
+    if late and not sctx.overrides.get("relax_constraints") and sctx.overrides.get("accepted_eta") != accepted:
+        raise FlowException("DELIVERY_LATE", f"{po.vendor.name} can deliver on {conf.eta_date}, after the required date {r.required_date}", accepted)
     po.status = "confirmed"
-    po.expected_delivery = date.fromisoformat(conf["eta_date"])
+    po.expected_delivery = conf.eta_date
+    details = [("PO number", po.po_number), ("Item", po.item), ("Quantity", po.quantity), ("Total", inr(po.total)),
+               ("Expected delivery", po.expected_delivery)]
+    if conf.tracking:
+        details.append(("Tracking", conf.tracking))
     sctx.tool("email.send", to=r.requester.email, subject=f"Order confirmed: {po.item} ({inr(po.total)}), delivery by {po.expected_delivery}",
-              body=compose(greeting=f"Hello {r.requester.name},",
-                           intro="Your purchase order has been confirmed by the vendor.",
-                           details=[("PO number", po.po_number), ("Item", po.item), ("Quantity", po.quantity), ("Total", inr(po.total)),
-                                    ("Expected delivery", po.expected_delivery), ("Tracking", conf.get("tracking"))],
-                           action="Nothing more is needed from you. You will get a final summary when the order is complete.",
-                           org_name=_org_name(sctx)))
-    return StepResult(output={"vendor_confirmation": conf, "expected_delivery": po.expected_delivery, "requester_notified": r.requester.email},
-                      decision="Vendor confirmed order", reason=f"ETA {po.expected_delivery} (tracking {conf['tracking']})")
+              body=compose(greeting=f"Hello {r.requester.name},", intro=f"{po.vendor.name} has confirmed your order.", details=details,
+                           action="When it arrives, open the request in FlowForge and record what you received.", org_name=_org_name(sctx)))
+    return StepResult(output={"vendor_confirmation": {"reference": conf.confirmation, "tracking": conf.tracking, "eta_date": conf.eta_date,
+                                                      "source": conf.source, "recorded_by": conf.recorded_by},
+                              "expected_delivery": po.expected_delivery, "requester_notified": r.requester.email},
+                      decision="Vendor confirmed the order", reason=f"Delivery expected {po.expected_delivery}; recorded by {conf.recorded_by}")
+
+
+def _verification_inputs(sctx: StepContext):
+    po, org = _po_for(sctx), sctx.workflow.org_id
+    return fulfilment.receipt(sctx.db, org, po), fulfilment.invoice(sctx.db, org, po)
+
+
+def _verification_ready(sctx: StepContext) -> bool:
+    return all(_verification_inputs(sctx))
 
 
 def verification(sctx: StepContext) -> StepResult:
     po, r, ctx, ov = _po_for(sctx), sctx.request, sctx.ctx, sctx.overrides
+    receipt, invoice = _verification_inputs(sctx)
+    waiting = [name for name, row in (("goods_receipt", receipt), ("vendor_invoice", invoice)) if row is None]
+    if waiting:
+        what = {"goods_receipt": "someone to record the delivery", "vendor_invoice": f"{po.vendor.name}'s invoice"}
+        return StepResult(status="wait_external", output={"waiting_for": waiting, "po_number": po.po_number},
+                          decision="Waiting for delivery" if receipt is None else "Waiting for the invoice",
+                          reason="Waiting for " + " and ".join(what[w] for w in waiting))
     checks = []
 
     def check(name, ok, detail, hard=True):
-        checks.append({"check": name, "ok": ok, "detail": detail, "hard": hard})
+        checks.append({"check": name, "ok": bool(ok), "detail": detail, "hard": hard})
 
-    check("ERP reference recorded", bool(po.erp_ref), po.erp_ref or "missing")
-    check("Accounting commitment recorded", bool(po.accounting_ref), po.accounting_ref or "missing")
+    check("ERP reference recorded", po.erp_ref, po.erp_ref or "missing")
+    check("Accounting commitment recorded", po.accounting_ref, po.accounting_ref or "missing")
     grant = ctx.get("grant") or {}
     covered = bool(grant) and po.total <= grant["max_amount"] and grant.get("vendor_id") == po.vendor_id
     check("Spend within budget or explicitly approved", po.total <= (r.budget or 0) or covered,
           f"{inr(po.total)} vs budget {inr(r.budget)}")
-    if r.required_date and po.expected_delivery:
-        late = po.expected_delivery > r.required_date
-        check("Delivery meets required date", not late or bool(ov.get("relax_constraints")),
-              f"ETA {po.expected_delivery} vs required {r.required_date}")
-    match = sctx.tool("accounting.match_invoice", po_number=po.po_number, amount=po.total)
-    check("Invoice matches purchase order (3-way match)", match["matched"],
-          f"invoice {inr(match['invoice_total'])} vs PO {inr(match['po_total'])}")
+    if r.required_date:
+        # Already happened, so it is reported and not blocked on; a late date promised up front was reviewed at confirmation.
+        check("Delivered by the required date", receipt.received_on <= r.required_date,
+              f"received {receipt.received_on}, required {r.required_date}", hard=False)
+    match = sctx.tool("accounting.match_invoice", po_number=po.po_number, ordered_quantity=po.quantity, unit_price=po.unit_price)
+    fingerprint = f"{invoice.invoice_number}|{invoice.quantity}|{invoice.unit_price}|{invoice.total}|{receipt.quantity}|{receipt.condition_ok}"
+    accepted = ov.get("accepted_mismatch") == fingerprint
+    for line in match["lines"]:
+        check(line["check"], line["ok"] or accepted, line["detail"] + (" (difference accepted by a reviewer)" if accepted and not line["ok"] else ""))
     failed = [c for c in checks if not c["ok"] and c["hard"]]
     if failed:
         raise FlowException("VERIFICATION_MISMATCH", "Verification failed: " + "; ".join(f"{c['check']} ({c['detail']})" for c in failed),
-                            {"checks": checks}, recoverable=False)
+                            {"checks": checks, "fingerprint": fingerprint, "po_total": match["po_total"], "invoice_total": match["invoice_total"],
+                             "received_quantity": receipt.quantity, "ordered_quantity": po.quantity})
+    po.status = "fulfilled"
     return StepResult(output={"checks": checks, "invoice": match}, decision="Verified",
-                      reason=f"{len(checks)} checks passed, invoice matched PO")
+                      reason=f"{receipt.quantity} received (recorded by {receipt.recorded_by}); invoice {invoice.invoice_number} "
+                      + ("accepted with a reviewed difference" if accepted else "matches the order"))
 
 
 def complete(sctx: StepContext) -> StepResult:
@@ -362,20 +417,35 @@ def complete(sctx: StepContext) -> StepResult:
 
     humans = db.query(Approval).filter(Approval.workflow_id == wf.id, Approval.status.in_(["approved", "modified"])).count()
     auto = len([e for e in excs if e.status in ("auto_resolved", "retrying", "resolving")])
+    receipt, invoice = _verification_inputs(sctx)
     outcome = explain.final_outcome(
         {"po_number": po.po_number, "quantity": po.quantity, "item": po.item, "total": po.total, "erp_ref": po.erp_ref,
-         "accounting_ref": po.accounting_ref, "expected_delivery": po.expected_delivery}, po.vendor.name, humans, len(excs), auto)
+         "accounting_ref": po.accounting_ref, "received": receipt, "invoice": invoice}, po.vendor.name, humans, len(excs), auto)
     wf.outcome = outcome
     wf.outcome_data = {"po_number": po.po_number, "vendor": po.vendor.name, "total": po.total, "erp_ref": po.erp_ref,
                        "accounting_ref": po.accounting_ref, "expected_delivery": str(po.expected_delivery),
+                       "received_on": str(receipt.received_on), "received_quantity": receipt.quantity, "invoice_number": invoice.invoice_number,
+                       "invoice_total": invoice.total,
                        "human_decisions": humans, "exceptions": len(excs), "auto_resolved": auto}
     r.status = "closed"
     sctx.tool("email.send", to=r.requester.email, subject=f"Procurement complete: {po.po_number} ({inr(po.total)})",
               body=compose(greeting=f"Hello {r.requester.name},", intro=outcome,
                            details=[("PO number", po.po_number), ("Vendor", po.vendor.name), ("Total", inr(po.total)),
-                                    ("Expected delivery", po.expected_delivery)],
+                                    ("Received", receipt.received_on), ("Invoice", invoice.invoice_number)],
                            org_name=_org_name(sctx)))
     return StepResult(output=wf.outcome_data, decision="Procurement complete", reason=outcome)
+
+
+def on_cancel(db: Session, wf) -> None:
+    """Free the budget of an order that will not go ahead. Once goods or an invoice exist the money is owed, so it stays booked."""
+    po = db.query(PurchaseOrder).filter(PurchaseOrder.workflow_id == wf.id).first()
+    number = po.po_number if po is not None else f"PO-{utcnow().year}-{wf.id:05d}"
+    if po is not None:
+        if fulfilment.receipt(db, wf.org_id, po) or fulfilment.invoice(db, wf.org_id, po):
+            return
+        po.status = "cancelled"
+        native.cancel_purchase_order(db, wf.org_id, number)
+    native.release_commitment(db, wf.org_id, number)
 
 
 def completion_criteria(db: Session, wf) -> list[str]:
@@ -404,7 +474,7 @@ def alternative_vendor_resolver(sctx: StepContext, fe: FlowException) -> Resolve
     cfg = DecisionConfig.from_policies(_policies(sctx.db, sctx.workflow.org_id))
     current = d.get("vendor_id")
     excluded = set(ctx.get("excluded_vendor_ids", []))
-    if fe.code == "VENDOR_UNAVAILABLE":
+    if fe.code in ("VENDOR_UNAVAILABLE", "VENDOR_DECLINED"):
         excluded.add(current)
     rejected, candidates = [], []
     for o in d.get("offers") or ctx.get("offers", []):
@@ -467,6 +537,27 @@ def _policy_review(sctx, fe, trace) -> ApprovalSpec:
         assigned_role="admin", level=3, kind="exception_review", options=["approve", "reject"])
 
 
+def _mismatch_review(sctx, fe, trace) -> ApprovalSpec:
+    d = fe.details
+    failed = "; ".join(f"{c['check']}: {c['detail']}" for c in d["checks"] if not c["ok"] and c["hard"])
+    diff = d["invoice_total"] - d["po_total"]
+    return ApprovalSpec(
+        title=f"Delivery or invoice does not match: {sctx.workflow.title}", summary=fe.message, reason=failed,
+        recommendation="Ask the vendor for a corrected invoice, or correct the delivery record: either one withdraws this review and the match runs "
+        "again. Approve only to accept the difference as it is. Reject to stop the workflow and settle it outside FlowForge.",
+        risk=f"The invoice is {inr(abs(diff))} {'above' if diff > 0 else 'below'} the order." if diff else "The totals agree, but the goods do not match the order.",
+        risk_level="high" if diff > 0 else "medium", supporting_data={"checks": d["checks"], "trace": trace},
+        assigned_role="manager", level=2, kind="exception_review", options=["approve", "reject", "escalate"])
+
+
+def _late_review(sctx, fe, trace) -> ApprovalSpec:
+    return ApprovalSpec(
+        title=f"Late delivery: {sctx.workflow.title}", summary=fe.message, reason="The vendor's promised date misses the date the requester asked for.",
+        recommendation="Approve if the requester can wait, or Reject to stop the order.",
+        risk="Medium: the goods arrive after they are needed.", risk_level="medium", supporting_data={"details": fe.details, "trace": trace},
+        assigned_role="approver", level=2, kind="exception_review", options=["approve", "reject", "escalate"])
+
+
 def _validate_vendor_swap(details: dict, modification: dict) -> str | None:
     """A reviewer may only swap in a vendor the engine evaluated and considers approved and eligible."""
     vendor_id = modification.get("vendor_id")
@@ -517,7 +608,15 @@ register_exception(ExceptionSpec(
     "BUDGET_UNAVAILABLE", "policy", "Cost-centre budget unavailable", severity="high", review_role="manager",
     on_approve=lambda d: {}))
 register_exception(ExceptionSpec(
-    "VERIFICATION_MISMATCH", "verification", "Verification mismatch", severity="high", recoverable=False, human_review=False))
+    "VERIFICATION_MISMATCH", "verification", "Delivery or invoice does not match the order", severity="high", review_builder=_mismatch_review,
+    review_role="manager", on_approve=lambda d: {"accepted_mismatch": d["fingerprint"]}))
+register_exception(ExceptionSpec(
+    # Approving means the vendor has been spoken to: their refusal is set aside and they are asked to answer again.
+    "VENDOR_DECLINED", "vendor", "Vendor declined the order", severity="medium", resolvers=[alternative_vendor_resolver],
+    review_role="manager", on_approve=lambda d: {"reopened_decline": d["answered_at"]}))
+register_exception(ExceptionSpec(
+    "DELIVERY_LATE", "vendor", "Vendor cannot meet the required date", severity="medium", review_builder=_late_review, review_role="approver",
+    on_approve=lambda d: {"accepted_eta": {"vendor_id": d["vendor_id"], "eta": d["eta"]}}))
 register_exception(ExceptionSpec(
     "MISSING_INFORMATION", "data", "Missing information", severity="low", recoverable=False, human_review=False))
 
@@ -525,7 +624,7 @@ register_exception(ExceptionSpec(
 # ---------------------------------------------------------------- definition
 DEFINITION = registry.register(WorkflowDefinition(
     key="procurement.standard", function_key="procurement", name="Procurement", agent_scopes=AGENT_SCOPES,
-    completion_criteria=completion_criteria, plan_fn=build_plan,
+    completion_criteria=completion_criteria, plan_fn=build_plan, on_cancel=on_cancel,
     steps=[
         StepDef("ingest", "Request", ingest, action="Register the request and archive the original input",
                 allowed_tools=("documents.store",)),
@@ -541,14 +640,14 @@ DEFINITION = registry.register(WorkflowDefinition(
         StepDef("decision", "Decision", decision_step, kind="decision",
                 action="Apply decision rules: auto-execute, review or human decision"),
         StepDef("approval", "Approval", approval_step, kind="approval", action="Human approval when decision rules require it"),
-        StepDef("purchase_order", "Purchase Order", purchase_order, action="Confirm availability, check budget, issue the PO",
-                allowed_tools=("vendors.confirm_availability", "accounting.check_budget", "documents.store", "email.send")),
+        StepDef("purchase_order", "Purchase Order", purchase_order, action="Confirm availability, reserve the budget, issue the PO",
+                allowed_tools=("vendors.confirm_availability", "accounting.reserve_commitment", "documents.store", "email.send")),
         StepDef("erp_update", "ERP Update", erp_update, action="Post the PO to ERP and commit spend in accounting",
                 allowed_tools=("erp.create_purchase_order", "accounting.reserve_commitment")),
-        StepDef("fulfillment", "Fulfillment", fulfillment, action="Confirm with the vendor and notify the requester",
-                allowed_tools=("vendors.confirm_order", "email.send")),
-        StepDef("verification", "Verification", verification, action="Verify references, budget, delivery and invoice match",
-                allowed_tools=("accounting.match_invoice",)),
+        StepDef("fulfillment", "Fulfillment", fulfillment, action="Wait for the vendor to confirm a delivery date, then notify the requester",
+                ready_fn=_confirmation_ready, allowed_tools=("email.send",)),
+        StepDef("verification", "Verification", verification, action="Wait for the delivery and the invoice, then match both against the order",
+                ready_fn=_verification_ready, allowed_tools=("accounting.match_invoice",)),
         StepDef("complete", "Complete", complete, action="Close the request and record the outcome",
                 allowed_tools=("email.send",)),
     ]))

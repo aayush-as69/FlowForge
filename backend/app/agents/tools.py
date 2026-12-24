@@ -13,7 +13,9 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from app.integrations.adapters import IntegrationError, get_adapter
+from app.integrations.native import BudgetExceeded
 from app.models import ToolExecution
+from app.services.policy_engine import inr
 from app.workflows.types import FlowException
 
 
@@ -25,14 +27,15 @@ class ToolDef:
     integration: str
     handler: Callable[..., Any]
     destructive: bool = False
+    replay: bool = True  # False for a reading that goes stale: a retry must ask again, not reuse the old answer
 
 
 TOOLS: dict[str, ToolDef] = {}
 
 
-def tool(name: str, description: str, scope: str, integration: str, destructive: bool = False):
+def tool(name: str, description: str, scope: str, integration: str, destructive: bool = False, replay: bool = True):
     def deco(fn):
-        TOOLS[name] = ToolDef(name, description, scope, integration, fn, destructive)
+        TOOLS[name] = ToolDef(name, description, scope, integration, fn, destructive, replay)
         return fn
 
     return deco
@@ -58,29 +61,30 @@ def _vsearch(sctx, adapter, category, idempotency_key=None):
     return adapter.search(sctx.workflow.org_id, category)
 
 
-@tool("vendors.confirm_availability", "Confirm vendor stock/availability", "vendors:read", "vendor_db")
+@tool("vendors.confirm_availability", "Confirm vendor stock/availability", "vendors:read", "vendor_db", replay=False)
 def _vavail(sctx, adapter, vendor_id, idempotency_key=None):
     return adapter.confirm_availability(vendor_id, simulate_outage=sctx.consume_fault("vendor_unavailable"))
 
 
-@tool("vendors.confirm_order", "Send the purchase order to the vendor and obtain confirmation", "vendors:write", "vendor_db")
-def _vorder(sctx, adapter, po_number, vendor_id, idempotency_key=None):
-    return adapter.confirm_order(po_number, vendor_id, idempotency_key=idempotency_key)
-
-
-@tool("accounting.check_budget", "Check budget availability for a cost centre", "accounting:read", "accounting")
+@tool("accounting.check_budget", "Check budget availability for a cost centre", "accounting:read", "accounting", replay=False)
 def _acc_budget(sctx, adapter, amount, cost_center, idempotency_key=None):
     return adapter.check_budget(amount, cost_center)
 
 
-@tool("accounting.reserve_commitment", "Post a budget commitment", "accounting:write", "accounting")
+@tool("accounting.reserve_commitment", "Check the budget and book the commitment as one locked operation", "accounting:write", "accounting",
+      replay=False)
 def _acc_commit(sctx, adapter, po_number, amount, cost_center=None, idempotency_key=None):
-    return adapter.reserve_commitment(po_number, amount, cost_center=cost_center, idempotency_key=idempotency_key)
+    try:
+        return adapter.reserve_commitment(po_number, amount, cost_center=cost_center, idempotency_key=idempotency_key)
+    except BudgetExceeded as exc:
+        raise FlowException("BUDGET_UNAVAILABLE", f"Cost centre {exc.code} has {inr(exc.remaining)} left but this order needs {inr(exc.amount)}",
+                            {"cost_center": exc.code, "amount": exc.amount, "remaining": exc.remaining}) from exc
 
 
-@tool("accounting.match_invoice", "Three-way match invoice against PO", "accounting:read", "accounting")
-def _acc_match(sctx, adapter, po_number, amount, idempotency_key=None):
-    return adapter.match_invoice(po_number, amount, simulate_mismatch=sctx.consume_fault("invoice_mismatch"))
+@tool("accounting.match_invoice", "Three-way match: purchase order, goods receipt and vendor invoice", "accounting:read", "accounting",
+      replay=False)
+def _acc_match(sctx, adapter, po_number, ordered_quantity, unit_price, idempotency_key=None):
+    return adapter.match_invoice(po_number, ordered_quantity, unit_price)
 
 
 @tool("erp.create_purchase_order", "Create a purchase order in the ERP", "erp:write", "erp")
@@ -159,7 +163,7 @@ def call_tool(sctx, name: str, /, **args):
     existing = (sctx.db.query(ToolExecution)
                 .filter(ToolExecution.idempotency_key == idempotency_key)
                 .first())
-    if existing and existing.status == "completed":
+    if existing and existing.status == "completed" and tdef.replay:
         sctx.audit("tool.idempotency_replay", actor_type="tool", actor=tdef.integration.upper(),
                    input={"tool": name, "idempotency_key": idempotency_key},
                    output=existing.output, result="replayed", status="replayed")

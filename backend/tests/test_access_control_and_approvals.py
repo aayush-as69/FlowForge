@@ -19,7 +19,8 @@ from app.services import requests as rs
 from app.workflows import engine
 
 from tests.helpers import (NETWORK_REQUEST, LAPTOP_REQUEST, add_user, client_for, decide, pending_approval, start_primary_demo,
-                           vendor_ids)
+                           vendor_ids, play_vendor
+)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -106,8 +107,7 @@ def test_modify_to_an_eligible_vendor_is_honoured(db):
     assert second["kind"] == "approval"
     assert decide(manager, second["id"], "approve").status_code == 200
 
-    db.expire_all()
-    assert db.get(Workflow, wid).status == "completed"
+    assert play_vendor(db, db.get(Workflow, wid)).status == "completed"
     po = db.query(PurchaseOrder).filter_by(workflow_id=wid).one()
     assert po.vendor.name == "Apex Technologies"  # the vendor the human picked, not the top-ranked one
 
@@ -199,8 +199,7 @@ def test_admin_cannot_decide_their_own_request_but_another_admin_can(db):
     pw = add_user(db, org_id=org_id, email="admin2@flowforge.demo", role="admin")
     second = client_for("admin2@flowforge.demo", pw)
     assert decide(second, approval["id"], "approve", "reviewed independently").status_code == 200
-    db.expire_all()
-    assert db.get(Workflow, wid).status == "completed"
+    assert play_vendor(db, db.get(Workflow, wid)).status == "completed"
 
 
 def test_admin_can_resolve_exception_review_for_their_own_request(db):

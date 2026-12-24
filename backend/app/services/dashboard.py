@@ -31,7 +31,7 @@ def completed_stats(db: Session, org_id: int, *, percentile: bool = True) -> dic
             "p95": round(float(p95), 1) if p95 is not None else None}
 
 
-ACTIVE = ("pending", "running", "waiting_human")
+ACTIVE = ("pending", "running", "waiting_human", "waiting_external")
 OPEN_EXC = ("awaiting_review", "escalated", "failed", "open")
 
 

@@ -1,6 +1,6 @@
 """FlowForge-native systems of record.
 
-ERP, accounting, CRM, HR, document storage and vendor orders are real, persistent systems inside FlowForge's own
+ERP, accounting, CRM, HR and document storage are real, persistent systems inside FlowForge's own
 database, not mocks: a purchase order posted to the ERP is a row you can query, a commitment lowers its cost centre's
 remaining budget, and a stored document can be read back. They are labelled honestly ("FlowForge ERP", not SAP).
 To use an external system instead, implement the same adapter methods and register the adapter under the same key.
@@ -10,14 +10,16 @@ step returns the same record and never double-posts."""
 from __future__ import annotations
 
 import hashlib
+from dataclasses import dataclass
 from datetime import date, timedelta
 
-from sqlalchemy import func
+from sqlalchemy import func, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
 from app.models import (
-    CostCenter, Employee, ErpDocument, LedgerEntry, Organization, Stakeholder, StoredDocument, User, VendorConfirmation,
+    CostCenter, Employee, ErpDocument, GoodsReceipt, LedgerEntry, Organization, Stakeholder, StoredDocument, User, VendorInvoice,
 )
 
 DEFAULT_BUDGET = 4_800_000
@@ -64,8 +66,11 @@ def cost_center(db: Session, org_id: int, code: str | None, department: str | No
             manager = m.name if m else None
         row = CostCenter(org_id=org_id, code=code, name=f"{department or 'General'} cost centre", department=department,
                          manager=manager, location=DEFAULT_LOCATION, annual_budget=DEFAULT_BUDGET)
-        db.add(row)
-        db.flush()
+        try:
+            with db.begin_nested():
+                db.add(row)
+        except IntegrityError:  # another run created it first
+            row = db.query(CostCenter).filter(CostCenter.org_id == org_id, CostCenter.code == code).one()
     return row
 
 
@@ -103,31 +108,81 @@ def check_budget(db: Session, org_id: int, amount: int, code: str | None) -> dic
             "annual_budget": cc.annual_budget, "committed": used}
 
 
+class BudgetExceeded(Exception):
+    def __init__(self, code: str, amount: int, remaining: int):
+        super().__init__(f"Cost centre {code} has {remaining} left, {amount} needed")
+        self.code, self.amount, self.remaining = code, amount, remaining
+
+
 def reserve_commitment(db: Session, org_id: int, po_number: str, amount: int, code: str | None, idempotency_key: str | None = None) -> dict:
-    row = db.query(LedgerEntry).filter(LedgerEntry.org_id == org_id, LedgerEntry.kind == "commitment", LedgerEntry.po_number == po_number).first()
+    """Check the budget and book the commitment as one operation.
+
+    The no-op UPDATE takes the cost centre's row lock (Postgres) or the database write lock (SQLite) until the caller
+    commits, so concurrent orders queue up here and each one sees the commitments booked before it. Raises BudgetExceeded
+    when the order does not fit. Calling it again for the same PO adjusts that PO's commitment, never adds a second one."""
+    cc = cost_center(db, org_id, code)
+    db.execute(update(CostCenter).where(CostCenter.id == cc.id).values(code=CostCenter.code)
+               .execution_options(synchronize_session=False))
+    db.refresh(cc)
+    row = db.query(LedgerEntry).filter(LedgerEntry.org_id == org_id, LedgerEntry.kind == "commitment",
+                                       LedgerEntry.po_number == po_number).populate_existing().first()
+    own = row.amount if row is not None and row.cost_center == cc.code else 0
+    remaining = cc.annual_budget - (committed(db, org_id, cc.code) - own)
+    if amount > remaining:
+        raise BudgetExceeded(cc.code, amount, remaining)
     if row is None:
         row = LedgerEntry(org_id=org_id, kind="commitment", reference=ref("ACC", po_number, amount), po_number=po_number,
-                          cost_center=cost_center(db, org_id, code).code, amount=amount, created_at=utcnow())
+                          cost_center=cc.code, amount=amount, created_at=utcnow())
         db.add(row)
-        db.flush()
+    row.amount, row.cost_center = amount, cc.code
+    db.flush()
     return {"accounting_ref": row.reference, "status": "committed", "amount": row.amount, "cost_center": row.cost_center,
-            "idempotency_key": idempotency_key}
+            "remaining": remaining - amount, "idempotency_key": idempotency_key}
 
 
-def match_invoice(db: Session, org_id: int, po_number: str, amount: int, simulate_mismatch: bool = False) -> dict:
-    """Three-way match against the ERP purchase order. The invoice total is the PO total plus a demo variance when a
-    fault is injected: no invoice feed exists yet, which the Integrations page does not hide."""
-    doc = db.query(ErpDocument).filter(ErpDocument.org_id == org_id, ErpDocument.doc_type == "PO", ErpDocument.po_number == po_number).first()
-    po_total = doc.amount if doc else amount
-    variance = round(po_total * 0.043) if simulate_mismatch else 0
+def release_commitment(db: Session, org_id: int, po_number: str) -> bool:
+    """Give a cancelled order's budget back. The entry is kept as 'released', so the ledger still shows it existed."""
+    row = db.query(LedgerEntry).filter(LedgerEntry.org_id == org_id, LedgerEntry.kind == "commitment", LedgerEntry.po_number == po_number).first()
+    if row is None:
+        return False
+    row.kind = "released"
+    db.flush()
+    return True
+
+
+@dataclass
+class MatchLine:
+    check: str
+    ok: bool
+    detail: str
+
+
+def match_invoice(db: Session, org_id: int, po_number: str, ordered_quantity: int, unit_price: int) -> dict:
+    """Three-way match: the ERP purchase order, the goods a person counted in, and the invoice the vendor sent."""
+    doc = db.query(ErpDocument).filter(ErpDocument.org_id == org_id, ErpDocument.doc_type == "PO", ErpDocument.po_number == po_number).one()
+    receipt = db.query(GoodsReceipt).filter(GoodsReceipt.org_id == org_id, GoodsReceipt.po_number == po_number).one()
+    inv = db.query(VendorInvoice).filter(VendorInvoice.org_id == org_id, VendorInvoice.po_number == po_number).one()
+    lines = [
+        MatchLine("Received quantity", receipt.quantity == ordered_quantity,
+                  f"received {receipt.quantity} of {ordered_quantity}"),
+        MatchLine("Condition of the goods", receipt.condition_ok, receipt.note or ("accepted" if receipt.condition_ok else "reported damaged")),
+        MatchLine("Invoiced quantity", inv.quantity <= receipt.quantity,
+                  f"invoiced {inv.quantity}, received {receipt.quantity}"),
+        MatchLine("Invoiced unit price", inv.unit_price == unit_price,
+                  f"invoiced ₹{inv.unit_price:,} per unit, ordered at ₹{unit_price:,}"),
+        MatchLine("Invoice total", inv.total == doc.amount and inv.total == inv.quantity * inv.unit_price,
+                  f"invoice ₹{inv.total:,}, purchase order ₹{doc.amount:,}"),
+    ]
+    matched = all(x.ok for x in lines)
+    variance = inv.total - doc.amount
     row = db.query(LedgerEntry).filter(LedgerEntry.org_id == org_id, LedgerEntry.kind == "invoice", LedgerEntry.po_number == po_number).first()
     if row is None:
-        row = LedgerEntry(org_id=org_id, kind="invoice", reference=ref("INV", po_number), po_number=po_number, amount=po_total + variance,
-                          created_at=utcnow())
+        row = LedgerEntry(org_id=org_id, kind="invoice", po_number=po_number, created_at=utcnow())
         db.add(row)
-    row.amount, row.variance, row.matched = po_total + variance, variance, variance == 0
+    row.reference, row.amount, row.variance, row.matched = inv.invoice_number, inv.total, variance, matched
     db.flush()
-    return {"invoice_ref": row.reference, "matched": row.matched, "variance": variance, "po_total": po_total, "invoice_total": row.amount}
+    return {"invoice_ref": inv.invoice_number, "matched": matched, "variance": variance, "po_total": doc.amount, "invoice_total": inv.total,
+            "received_quantity": receipt.quantity, "lines": [vars(x) for x in lines]}
 
 
 # ---- ERP ---------------------------------------------------------------------------------------------------------------
@@ -139,8 +194,17 @@ def create_purchase_order(db: Session, org_id: int, po: dict, idempotency_key: s
         doc = ErpDocument(org_id=org_id, doc_type="PO", reference=f"ERP-{number}", po_number=number, vendor_id=po.get("vendor_id"),
                           amount=int(po["total"]), gl_account=GL_BY_CATEGORY.get(po.get("category") or "", DEFAULT_GL), created_at=utcnow())
         db.add(doc)
-        db.flush()
+    # a vendor substitution re-issues the same PO number with new terms, so the posted document has to follow it
+    doc.vendor_id, doc.amount, doc.status = po.get("vendor_id"), int(po["total"]), "posted"
+    db.flush()
     return {"erp_ref": doc.reference, "status": doc.status, "gl_account": doc.gl_account, "idempotency_key": idempotency_key}
+
+
+def cancel_purchase_order(db: Session, org_id: int, po_number: str) -> None:
+    doc = db.query(ErpDocument).filter(ErpDocument.org_id == org_id, ErpDocument.doc_type == "PO", ErpDocument.po_number == po_number).first()
+    if doc is not None:
+        doc.status = "cancelled"
+        db.flush()
 
 
 # ---- HR ----------------------------------------------------------------------------------------------------------------
@@ -172,7 +236,7 @@ def verify_new_hire(db: Session, org_id: int, purpose: str) -> dict:
                                           "department": joiner.department, "equipment_status": joiner.equipment_status}}
 
 
-# ---- documents and vendor orders --------------------------------------------------------------------------------------
+# ---- documents -----------------------------------------------------------------------------------------------------
 
 def store_document(db: Session, org_id: int, name: str, content: str, idempotency_key: str | None = None) -> dict:
     sha = hashlib.sha1(content.encode()).hexdigest()
@@ -189,14 +253,3 @@ def read_document(db: Session, org_id: int, path: str) -> str | None:
     row = db.query(StoredDocument).filter(StoredDocument.org_id == org_id, StoredDocument.ref == path).first()
     return row.content if row else None
 
-
-def confirm_vendor_order(db: Session, org_id: int, po_number: str, vendor_id: int, delivery_days: int,
-                         idempotency_key: str | None = None) -> dict:
-    row = db.query(VendorConfirmation).filter(VendorConfirmation.org_id == org_id, VendorConfirmation.po_number == po_number).first()
-    if row is None:
-        row = VendorConfirmation(org_id=org_id, po_number=po_number, vendor_id=vendor_id, confirmation=ref("VCF", po_number),
-                                 tracking=ref("TRK", po_number), eta_date=utcnow().date() + timedelta(days=delivery_days), created_at=utcnow())
-        db.add(row)
-        db.flush()
-    return {"confirmation": row.confirmation, "tracking": row.tracking, "eta_days": (row.eta_date - row.created_at.date()).days,
-            "idempotency_key": idempotency_key, "eta_date": row.eta_date.isoformat()}

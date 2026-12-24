@@ -71,9 +71,9 @@ def ai_rationale(facts: dict) -> str | None:
 def final_outcome(po: dict, vendor: str, humans: int, exceptions: int, auto_resolved: int) -> str:
     text = (f"Purchase order {po['po_number']} for {po['quantity']}× {po['item']} ({inr(po['total'])}) was issued to {vendor}, "
             f"posted to the ERP ({po['erp_ref']}) and committed in accounting ({po['accounting_ref']}). "
-            f"Expected delivery {po['expected_delivery']}.")
+            f"{po['received'].quantity} received on {po['received'].received_on}; invoice {po['invoice'].invoice_number} for {inr(po['invoice'].total)} checked against both.")
     bits = []
     if exceptions:
         bits.append(f"{exceptions} exception(s) handled ({auto_resolved} resolved automatically)")
-    bits.append(f"{humans} human decision(s)" if humans else "no human intervention required")
+    bits.append(f"{humans} human decision(s)" if humans else "no human decision was needed")
     return text + " " + "; ".join(bits).capitalize() + "."

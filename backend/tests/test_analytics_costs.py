@@ -4,7 +4,7 @@ from app.core.config import settings
 from app.services import analytics, seed
 from app.models import Approval, Workflow
 
-from tests.helpers import client_for
+from tests.helpers import client_for, play_vendor
 from tests.helpers import LAPTOP_REQUEST, ROUTINE, run_request as _run
 
 
@@ -50,7 +50,7 @@ def test_savings_estimate_is_arithmetic_on_stated_assumptions(monkeypatch):
 
 
 def test_per_workflow_cost_only_counts_savings_for_completed_work(db, users):
-    done = _run(db, users, ROUTINE)
+    done = play_vendor(db, _run(db, users, ROUTINE))
     waiting = _run(db, users, LAPTOP_REQUEST)
     a = client_for("manager").get(f"/api/workflows/{done.id}/cost").json()
     b = client_for("manager").get(f"/api/workflows/{waiting.id}/cost").json()

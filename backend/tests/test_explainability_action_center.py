@@ -1,12 +1,12 @@
 """Explainability and Action Center."""
 from app.models import Organization, User
 
-from tests.helpers import LAPTOP_REQUEST, ROUTINE, client_for, run_request as _run
+from tests.helpers import LAPTOP_REQUEST, ROUTINE, client_for, run_request as _run, play_vendor
 
 def test_explanation_of_an_autonomous_workflow(db, users):
-    wf = _run(db, users, ROUTINE)
+    wf = play_vendor(db, _run(db, users, ROUTINE))
     exp = client_for("admin").get(f"/api/workflows/{wf.id}/explanation").json()
-    assert exp["status"] == "completed" and "without human involvement" in exp["headline"]
+    assert exp["status"] == "completed" and "no human decision was needed" in exp["headline"]
     assert exp["policy"]["passed"] and all(r["label"] for r in exp["policy"]["results"])
     assert exp["autonomy"]["level"] == 1 and exp["human"] == []
     v = exp["vendor"]

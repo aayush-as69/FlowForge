@@ -116,11 +116,12 @@ def _headline(wf: Workflow, vendor, autonomy, human, recovered) -> str:
     if vendor:
         parts.append(f"{vendor['selected']} was selected")
     if autonomy:
-        parts.append(autonomy["plain"].lower() if autonomy["level"] > 1 else "it ran without human involvement")
+        parts.append(autonomy["plain"].lower() if autonomy["level"] > 1 else "no human decision was needed")
     decided = [h for h in human if h["status"] != "pending"]
     if decided:
         parts.append(f"{len(decided)} human decision(s) recorded")
     if recovered:
         parts.append(f"{len(recovered)} exception(s) handled")
-    state = {"completed": "Completed", "failed": "Failed", "waiting_human": "Waiting for a person", "cancelled": "Cancelled"}.get(wf.status, "In progress")
+    state = {"completed": "Completed", "failed": "Failed", "waiting_human": "Waiting for a person",
+             "waiting_external": "Waiting for the vendor or the delivery", "cancelled": "Cancelled"}.get(wf.status, "In progress")
     return f"{state}. " + ("; ".join(parts).capitalize() + "." if parts else "Nothing has been decided yet.")

@@ -87,14 +87,17 @@ def run(db: Session, workflow_id: int) -> Workflow | None:
     for used in range(budget):
         db.refresh(wf)
         if wf.status == "cancelled":
+            if definition.on_cancel:  # cancelled while a step was running: undo whatever that step still booked
+                definition.on_cancel(db, wf)
+                db.commit()
             return wf
         step = next_step(db, wf)
         if step is None:
             _finish(db, wf, definition)
             return wf
         wf.current_step_key = step.key
-        if step.status == "waiting_human":
-            wf.status = "waiting_human"
+        if step.status in ("waiting_human", "waiting_external"):
+            wf.status = step.status
             db.commit()
             return wf
         if step.status == "failed":
@@ -152,6 +155,8 @@ def _apply(sctx: StepContext, result: StepResult, duration_ms: int) -> str:
 
         approval_service.open_approval(sctx, result.approval)
         return "stop"
+    if result.status == "wait_external":
+        return _wait_external(sctx, result)
     recovered = exception_engine.mark_recovered(db, step)
     if result.status == "skipped":
         step.status = "skipped"
@@ -163,6 +168,25 @@ def _apply(sctx: StepContext, result: StepResult, duration_ms: int) -> str:
                reason=result.reason or result.decision, status=step.status, duration_ms=duration_ms)
     db.commit()
     return "continue"
+
+
+def _wait_external(sctx: StepContext, result: StepResult) -> str:
+    """Pause until something outside FlowForge happens (a vendor replies, goods arrive).
+
+    The input may land between the handler looking for it and this pause being saved. Whoever records an input saves it
+    first and then wakes a waiting step; this side saves the pause first and then looks for the input again. In either
+    order one of the two notices the other, so a workflow is never left waiting for something it already has."""
+    db, wf, step = sctx.db, sctx.workflow, sctx.step
+    step.status = wf.status = "waiting_external"
+    sctx.audit("step.waiting_external", actor_type="system", actor="FlowForge Engine", input={"step": step.key},
+               output=step.output, reason=result.reason, status="waiting")
+    db.commit()
+    if sctx.sdef.ready_fn and sctx.sdef.ready_fn(sctx):
+        step.status = "pending"
+        wf.status = "running"
+        db.commit()
+        return "continue"
+    return "stop"
 
 
 def _on_exception(sctx: StepContext, fe: FlowException) -> str:
@@ -218,7 +242,7 @@ def cancel(db: Session, wf: Workflow, actor: str, reason: str) -> None:
     wf.completed_at = utcnow()
     wf.error = reason
     for s in steps_of(db, wf):
-        if s.status in ("pending", "waiting_human", "running"):
+        if s.status in ("pending", "waiting_human", "waiting_external", "running"):
             s.status = "skipped"
             s.reason = s.reason or f"Workflow cancelled: {reason}"
     for a in db.query(Approval).filter(Approval.workflow_id == wf.id, Approval.status == "pending").all():
@@ -233,6 +257,9 @@ def cancel(db: Session, wf: Workflow, actor: str, reason: str) -> None:
         e.resolved_by = actor
     audit_service.record(db, org_id=wf.org_id, workflow_id=wf.id, actor_type="user", actor=actor,
                          action="workflow.cancelled", reason=reason, status="cancelled")
+    definition = registry.get(wf.definition_key, db)
+    if definition.on_cancel:
+        definition.on_cancel(db, wf)
     db.commit()
 
 

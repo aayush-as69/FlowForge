@@ -40,9 +40,13 @@ def _bootstrap():
             seed.ensure_integrations(db, org)
         if settings.demo_public_login:
             seed.ensure_public_demo_user(db)
-    n = runner.resume_interrupted()
-    if n:
-        log.info("resumed %s interrupted workflow(s)", n)
+
+
+def _start_background():
+    try:
+        _bootstrap()
+    finally:  # recovery must not depend on seeding or housekeeping having worked
+        runner.start_sweeper()
 
 
 @asynccontextmanager
@@ -50,9 +54,10 @@ async def lifespan(app: FastAPI):
     import app.workflows.procurement  # noqa: F401
 
     database.init_db()
-    thread = threading.Thread(target=_bootstrap, name="bootstrap", daemon=True)
+    thread = threading.Thread(target=_start_background, name="bootstrap", daemon=True)
     thread.start()
     yield
+    runner.stop_sweeper()
 
 
 _IS_PROD = settings.app_env in {"production", "prod"}
