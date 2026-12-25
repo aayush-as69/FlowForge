@@ -8,9 +8,11 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from collections import Counter
 
 from sqlalchemy.orm import Session
 
+from app.core import tracing
 from app.core.config import settings
 from app.core.db import utcnow
 from app.exceptions import engine as exception_engine
@@ -22,6 +24,12 @@ from app.workflows.types import FlowException, StepContext, StepResult, Workflow
 DONE = {"completed", "resolved", "skipped"}
 
 logger = logging.getLogger(__name__)
+
+# One step executed this many times in one run without the workflow finishing means rewinds are oscillating. Legitimate
+# recovery stays far below it: retries are capped per exception (max_retries <= 2) and each vendor rewind excludes a vendor.
+MAX_EXECUTIONS_PER_STEP = 25
+TRACE_COUNTERS = ("llm_calls", "llm_input_tokens", "llm_output_tokens", "tool_calls")
+_clock = time.monotonic  # wall clock for the per-run deadline (tests replace it)
 
 
 def create_workflow(db: Session, definition: WorkflowDefinition, *, org_id: int, title: str, request=None,
@@ -67,10 +75,56 @@ def rewind(db: Session, wf: Workflow, key: str) -> None:
     db.commit()
 
 
+class _RunState:
+    """Bookkeeping for one engine run: when it began, what it executed and how often each step ran."""
+
+    def __init__(self) -> None:
+        self.started = _clock()
+        self.executed = 0
+        self.per_step: Counter[str] = Counter()
+
+    def elapsed_s(self) -> float:
+        return _clock() - self.started
+
+
+def _trace_snapshot() -> dict:
+    """The current trace's id and counters (LLM calls and tokens, tool calls), for audit output and the closing event."""
+    state = tracing.current()
+    return {"trace_id": state.trace_id if state else None,
+            "counters": {**dict.fromkeys(TRACE_COUNTERS, 0), **(state.counters if state else {})}}
+
+
+def _progress(db: Session, wf: Workflow, step: WorkflowStep | None) -> dict:
+    steps = steps_of(db, wf)
+    return {"steps_completed": sum(s.status in DONE for s in steps), "steps_total": len(steps),
+            "current_step": step.key if step else wf.current_step_key}
+
+
 def run(db: Session, workflow_id: int) -> Workflow | None:
     wf = db.get(Workflow, workflow_id)
     if wf is None or wf.status in ("completed", "cancelled"):
         return wf
+    # One trace per engine run: every step, tool call and model call below logs this id and adds to its counters.
+    # A resumed run gets a new id; workflow_id on every event ties the runs of one workflow together.
+    with tracing.trace_scope(f"wf{wf.id}-{uuid.uuid4().hex[:8]}"):
+        rs = _RunState()
+        try:
+            stop = _drive(db, wf, rs)
+        except Exception:
+            _run_finished(workflow_id, rs, "crashed", "exception", logging.ERROR)
+            raise
+        _run_finished(workflow_id, rs, wf.status, stop)
+    return wf
+
+
+def _run_finished(workflow_id: int, rs: _RunState, status: str, reason: str, level: int = logging.INFO) -> None:
+    counters = _trace_snapshot()["counters"]
+    tracing.event("workflow.run_finished", level, workflow_id=workflow_id, status=status, reason=reason, steps_executed=rs.executed,
+                  elapsed_ms=int(rs.elapsed_s() * 1000), **{k: counters[k] for k in TRACE_COUNTERS})
+
+
+def _drive(db: Session, wf: Workflow, rs: _RunState) -> str:
+    """Execute steps until the workflow finishes, pauses or a limit trips. Returns why it stopped."""
     definition = registry.get(wf.definition_key, db)
     resumed = wf.started_at is not None
     if not resumed:
@@ -79,42 +133,79 @@ def run(db: Session, workflow_id: int) -> Workflow | None:
     wf.error = None
     audit_service.record(db, org_id=wf.org_id, workflow_id=wf.id, actor_type="system", actor="FlowForge Engine",
                          action="workflow.resumed" if resumed else "workflow.started",
-                         output={"definition": definition.key})
+                         output={"definition": definition.key, "trace_id": tracing.current_trace_id()})
     db.commit()
     delay = wf.step_delay if wf.step_delay is not None else settings.step_delay
+    deadline = settings.workflow_deadline_s
 
     budget = max(200, 40 * len(definition.steps))  # hard cap against runaway rewinds; scales with workflow size
+    tracing.event("workflow.run_started", workflow_id=wf.id, definition=definition.key, resumed=resumed,
+                  steps_total=len(definition.steps), budget=budget, deadline_s=deadline)
     for used in range(budget):
         db.refresh(wf)
         if wf.status == "cancelled":
             if definition.on_cancel:  # cancelled while a step was running: undo whatever that step still booked
                 definition.on_cancel(db, wf)
                 db.commit()
-            return wf
+            return "cancelled"
         step = next_step(db, wf)
         if step is None:
             _finish(db, wf, definition)
-            return wf
+            return "finished"
         wf.current_step_key = step.key
         if step.status in ("waiting_human", "waiting_external"):
             wf.status = step.status
             db.commit()
-            return wf
+            return step.status
         if step.status == "failed":
             wf.status = "failed"
             db.commit()
-            return wf
+            return "step_failed"
+        # Checked between steps only: a handler is never interrupted, so state stays consistent and Retry resumes here.
+        elapsed = rs.elapsed_s()
+        if used and deadline > 0 and elapsed > deadline:
+            p = _progress(db, wf, step)
+            _halt(db, wf, "deadline_exceeded", p,
+                  f"WORKFLOW_DEADLINE_EXCEEDED: stopped before step '{step.key}' after {elapsed:.0f}s, past the {deadline:g}s "
+                  f"limit for one run; {p['steps_completed']} of {p['steps_total']} steps are done. Retry resumes from '{step.key}'.",
+                  deadline_s=deadline, elapsed_ms=int(elapsed * 1000), executions=rs.executed)
+            return "deadline_exceeded"
+        # No-progress breaker: one step run over and over in one run means rewinds are oscillating, not recovering.
+        if rs.per_step[step.key] >= MAX_EXECUTIONS_PER_STEP:
+            p = _progress(db, wf, step)
+            _halt(db, wf, "no_progress", p,
+                  f"WORKFLOW_NO_PROGRESS: step '{step.key}' already ran {rs.per_step[step.key]} times in this run without the "
+                  f"workflow finishing (likely a rewind loop); {p['steps_completed']} of {p['steps_total']} steps are done.",
+                  step_executions=rs.per_step[step.key], limit=MAX_EXECUTIONS_PER_STEP, executions=rs.executed,
+                  most_run={k: n for k, n in rs.per_step.most_common(5)})
+            return "no_progress"
+        rs.per_step[step.key] += 1
+        rs.executed += 1
         if _execute(db, wf, definition, step) == "stop":
-            return wf
+            return wf.status
         if delay:
             time.sleep(delay)
+    p = _progress(db, wf, None)
+    _halt(db, wf, "budget_exhausted", p,
+          f"Workflow used its whole budget of {budget} step executions without finishing (possible loop); "
+          f"it reached step '{p['current_step']}' with {p['steps_completed']} of {p['steps_total']} steps done.",
+          budget=budget, executions=rs.executed, most_run={k: n for k, n in rs.per_step.most_common(5)})
+    return "budget_exhausted"
+
+
+def _halt(db: Session, wf: Workflow, reason: str, progress: dict, message: str, **detail) -> None:
+    """A limit tripped: fail with a structured reason and the partial progress, keeping every persisted step.
+
+    Steps already finished stay finished and the next one stays pending, so Retry carries on from where this run stopped.
+    The workflow is marked failed rather than left running: the recovery sweeper resumes running workflows by itself, which
+    would turn a limit into an endless series of runs."""
     wf.status = "failed"
-    wf.error = f"Workflow used its whole budget of {budget} step executions without finishing (possible loop)."
+    wf.error = message
+    tracing.event(f"workflow.{reason}", logging.WARNING, workflow_id=wf.id, **progress, **detail)
     audit_service.record(db, org_id=wf.org_id, workflow_id=wf.id, actor_type="system", actor="FlowForge Engine",
-                         action="workflow.budget_exhausted", output={"budget": budget, "executions": budget},
+                         action=f"workflow.{reason}", output={"reason": reason, **progress, **detail, **_trace_snapshot()},
                          result="failed", status="failed", reason=wf.error)
     db.commit()
-    return wf
 
 
 def _execute(db: Session, wf: Workflow, definition: WorkflowDefinition, step: WorkflowStep) -> str:
@@ -128,19 +219,27 @@ def _execute(db: Session, wf: Workflow, definition: WorkflowDefinition, step: Wo
         step.input = audit_service.json_safe(sdef.input_fn(sctx))
     db.commit()
     t0 = time.perf_counter()
+    tracing.event("step.started", workflow_id=wf.id, step=step.key, attempt=step.attempts)
+    code = None
     try:
         result = sdef.handler(sctx)
     except FlowException as fe:
         db.commit()  # keep context the handler recorded before raising
-        return _on_exception(sctx, fe)
+        code = fe.code
+        outcome = _on_exception(sctx, fe)
     except Exception:  # noqa: BLE001 - classified by the exception engine
         db.rollback()
         # The raw message can carry SQL, provider errors or paths, and these fields are shown to tenant users.
         # Show a reference instead and keep the detail in the server log.
         ref = uuid.uuid4().hex[:8]
         logger.error("Unexpected error in step %s of workflow %s (ref %s)", step.key, wf.id, ref, exc_info=True)
-        return _on_exception(sctx, FlowException("UNEXPECTED_ERROR", f"Unexpected internal error (reference {ref}); details are in the server log."))
-    return _apply(sctx, result, int((time.perf_counter() - t0) * 1000))
+        code = "UNEXPECTED_ERROR"
+        outcome = _on_exception(sctx, FlowException(code, f"Unexpected internal error (reference {ref}); details are in the server log."))
+    else:
+        outcome = _apply(sctx, result, int((time.perf_counter() - t0) * 1000))
+    tracing.event("step.finished", workflow_id=wf.id, step=step.key, status=step.status, outcome=outcome, attempt=step.attempts,
+                  duration_ms=int((time.perf_counter() - t0) * 1000), exception=code)
+    return outcome
 
 
 def _apply(sctx: StepContext, result: StepResult, duration_ms: int) -> str:
@@ -164,7 +263,7 @@ def _apply(sctx: StepContext, result: StepResult, duration_ms: int) -> str:
         step.status = "resolved" if recovered else "completed"
     step.completed_at = utcnow()
     sctx.audit(f"step.{step.status}", actor_type="system", actor="FlowForge Engine",
-               input={"step": step.key, "attempt": step.attempts}, output=step.output, result="ok",
+               input={"step": step.key, "attempt": step.attempts, "trace_id": tracing.current_trace_id()}, output=step.output, result="ok",
                reason=result.reason or result.decision, status=step.status, duration_ms=duration_ms)
     db.commit()
     return "continue"
@@ -216,7 +315,7 @@ def _on_exception(sctx: StepContext, fe: FlowException) -> str:
     wf.status = "failed"
     wf.error = f"{fe.code}: {fe.message}"
     sctx.audit("workflow.failed", reason=wf.error, result="failed", status="failed",
-               input={"step": step.key}, output={"exception": fe.code})
+               input={"step": step.key}, output={"exception": fe.code, "trace_id": tracing.current_trace_id()})
     db.commit()
     return "stop"
 
@@ -227,12 +326,12 @@ def _finish(db: Session, wf: Workflow, definition: WorkflowDefinition) -> None:
         wf.status = "failed"
         wf.error = "Completion criteria not met: " + "; ".join(unmet)
         audit_service.record(db, org_id=wf.org_id, workflow_id=wf.id, actor_type="system", actor="FlowForge Engine",
-                             action="workflow.failed", result="failed", reason=wf.error, status="failed")
+                             action="workflow.failed", output=_trace_snapshot(), result="failed", reason=wf.error, status="failed")
     else:
         wf.status = "completed"
         wf.completed_at = utcnow()
         audit_service.record(db, org_id=wf.org_id, workflow_id=wf.id, actor_type="system", actor="FlowForge Engine",
-                             action="workflow.completed", output={"outcome": wf.outcome}, result="ok",
+                             action="workflow.completed", output={"outcome": wf.outcome, **_trace_snapshot()}, result="ok",
                              reason="All steps finished and completion criteria satisfied", status="completed")
     db.commit()
 

@@ -6,6 +6,7 @@ from typing import Any, Callable
 
 from sqlalchemy.orm import Session
 
+from app.core import tracing
 from app.core.config import settings
 from app.services import audit as audit_service
 
@@ -102,6 +103,11 @@ class StepContext:
     @property
     def allowed_tools(self) -> tuple[str, ...]:
         return self.sdef.allowed_tools
+
+    @property
+    def trace_id(self) -> str | None:
+        """The id of the engine run this step executes in (one trace per run; see engine.run)."""
+        return tracing.current_trace_id()
 
     def set(self, **patch) -> None:
         self.workflow.context = {**(self.workflow.context or {}), **audit_service.json_safe(patch)}

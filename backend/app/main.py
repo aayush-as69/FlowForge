@@ -23,6 +23,31 @@ log = logging.getLogger("flowforge")
 logging.basicConfig(level=logging.INFO)
 
 
+def _not_trace(record: logging.LogRecord) -> bool:
+    return not record.name.startswith("flowforge.trace")
+
+
+def _configure_trace_logging() -> None:
+    """flowforge.trace events are JSON already: print each as a bare line so a log pipeline can parse it.
+
+    The root handlers skip them (no "INFO:flowforge.trace:" prefix, no duplicate line); the records still propagate, so
+    handlers added to the root later, such as pytest's caplog, see them. Other loggers are untouched."""
+    trace = logging.getLogger("flowforge.trace")
+    if any(getattr(h, "_ff_trace_json", False) for h in trace.handlers):
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    handler._ff_trace_json = True  # type: ignore[attr-defined]
+    trace.addHandler(handler)
+    trace.setLevel(logging.INFO)
+    for h in logging.getLogger().handlers:
+        if _not_trace not in h.filters:
+            h.addFilter(_not_trace)
+
+
+_configure_trace_logging()
+
+
 def _bootstrap():
     import app.workflows.procurement  # noqa: F401
 
