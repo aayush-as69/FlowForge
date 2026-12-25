@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy import exists
 
 from app.core import db as database
+from app.core import tracing
 from app.core.config import settings
 from app.core.db import utcnow
 from app.models import Workflow, WorkflowStep
@@ -91,6 +92,8 @@ def _run(workflow_id: int) -> None:
         wf_engine.run(session, workflow_id)
     except Exception:  # noqa: BLE001
         log.exception("workflow %s crashed", workflow_id)
+        # The engine's own run_finished event (status "crashed") carries the run's trace id; this one marks the runner's cleanup.
+        tracing.event("runner.crashed", logging.ERROR, workflow_id=workflow_id, owner=owner)
         session.rollback()
         wf = session.get(Workflow, workflow_id)
         if wf is not None and wf.status not in ("completed", "cancelled"):
