@@ -428,6 +428,7 @@ FlowForge/
 │   │   ├── workflows/        # engine, procurement, sourcing, registry
 │   │   └── main.py
 │   ├── scripts/              # sf_ai_series_a.py (Crustdata CLI)
+│   ├── evals/                # offline eval suite and CI gate
 │   ├── tests/                # pytest suite
 │   ├── create_admin.py       # first-admin bootstrap
 │   └── run.py                # Uvicorn entry point
@@ -458,12 +459,13 @@ FlowForge/
 | [docs/OLOSTEP.md](docs/OLOSTEP.md) | Market intelligence integration |
 | [docs/CRUSTDATA.md](docs/CRUSTDATA.md) | Company, people and hiring data integration |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production configuration, Render, migrations, operations |
+| [docs/RELIABILITY.md](docs/RELIABILITY.md) | Limits, retries, idempotency, untrusted content, traces and the eval gate |
 | [database/README.md](database/README.md) | Tables and schema |
 
 ## Contributing
 
-Contributions are welcome. Before opening a pull request run `npm run lint`, `npm test`, `cd backend && ruff check .`
-and the backend tests. CI runs those, the backend suite again on PostgreSQL, and a production image build with a smoke
+Contributions are welcome. Before opening a pull request run `npm run lint`, `npm test`, `cd backend && ruff check .`,
+the backend tests and the evals (`cd backend && PYTHONPATH=. python -m evals.runner --suite all --min-pass 0.95`). CI runs those, the backend suite again on PostgreSQL, and a production image build with a smoke
 test.
 
 ## License
