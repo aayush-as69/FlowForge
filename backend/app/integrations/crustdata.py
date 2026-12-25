@@ -19,6 +19,7 @@ and nobody repeats it blindly. The key is read from ``CRUSTDATA_API_KEY`` and on
 from __future__ import annotations
 
 import random
+import re
 import time
 from typing import Any, Callable, Literal, TypedDict
 
@@ -255,6 +256,39 @@ class CrustdataClient:
             if value:
                 body[key] = value
         return self._post("/job/search", body)
+
+
+# ---------------------------------------------------------------- provider output (outside data: cleaned and bounded)
+_PROFILE_URL = re.compile(r"^https?://\S+$", re.I)
+
+
+def text_field(value: Any, cap: int = 200) -> str | None:
+    """A company or person string from Crustdata: control characters removed, cut with a marker past ``cap``."""
+    if value is None or isinstance(value, (dict, list)):
+        return None
+    return _http.fit(value, cap) or None
+
+
+def url_field(value: Any) -> str | None:
+    """Only a plain http(s) URL survives; anything else (another scheme, spaces, an over-long value) becomes None."""
+    url = _http.clean_text(value) if isinstance(value, str) else ""
+    return url if _PROFILE_URL.match(url) and len(url) <= 500 else None
+
+
+def number_field(value: Any) -> float | int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value if value == value else None  # drop NaN
+
+
+def id_field(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return None
 
 
 def paginate(fetch: Callable[..., dict], key: str, max_items: int, **kwargs: Any):

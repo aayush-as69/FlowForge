@@ -26,6 +26,8 @@ from app.integrations import _http
 from app.integrations.errors import IntegrationError, IntegrationTimeout, IntegrationUnavailable
 
 PROVIDER = "Olostep"
+SCRAPE_CAP = 50_000  # chars of page markdown kept for evidence checks; the rest is cut with a marker
+ANSWER_FIELD_CAP = 2_000  # chars per string in a research answer
 
 
 def configured() -> bool:
@@ -77,14 +79,19 @@ class OlostepClient:
             body["json_format"] = json_format
         raw = self._request("POST", "/v1/answers", body)
         result = raw.get("result") or {}
-        return {"id": raw.get("id"), "data": parse_json_content(result.get("json_content")),
-                "sources": clean_sources(result.get("sources"))}
+        return {"id": _http.fit(raw.get("id"), 80) or None,
+                "data": _http.clean_tree(parse_json_content(result.get("json_content")), ANSWER_FIELD_CAP),
+                "sources": clean_sources(result.get("sources")), "untrusted": True}
 
     def scrape_markdown(self, url: str) -> dict:
+        """One page as markdown. The text is web content: a cap keeps head and tail with a marker, and ``truncated``
+        says so, so a price-evidence check knows it did not see the whole page."""
         raw = self._request("POST", "/v1/scrapes", {"url_to_scrape": url, "formats": ["markdown"]})
         result = raw.get("result") or {}
-        return {"id": raw.get("id"), "url": url, "markdown": result.get("markdown_content") or "",
-                "title": (result.get("page_metadata") or {}).get("title")}
+        text = _http.clean_text(result.get("markdown_content"))
+        return {"id": _http.fit(raw.get("id"), 80) or None, "url": url, "markdown": _http.clean_text(text, SCRAPE_CAP, "page markdown"),
+                "chars": len(text), "truncated": len(text) > SCRAPE_CAP,
+                "title": _http.fit((result.get("page_metadata") or {}).get("title"), 300) or None, "untrusted": True}
 
     def health(self) -> bool:
         self._request("GET", "/user/credits/info")
@@ -113,8 +120,9 @@ def clean_sources(sources: Any) -> list[str]:
         return []
     out: list[str] = []
     for s in sources:
-        if isinstance(s, str) and re.match(r"^https?://", s.strip(), re.I) and s.strip() not in out:
-            out.append(s.strip()[:500])
+        url = _http.clean_text(s) if isinstance(s, str) else ""
+        if re.match(r"^https?://\S+$", url, re.I) and len(url) <= 500 and url not in out:  # an over-long URL is dropped, not cut
+            out.append(url)
     return out[:10]
 
 
@@ -146,10 +154,15 @@ def parse_amount(value: Any) -> float | None:
     return number if number > 0 else None
 
 
+_CUT_MARKER = re.compile(r"\[truncated \d+ chars of [^\]\n]{0,60}\]")
+
+
 def price_in_text(text: str, amount: float) -> bool:
-    """True if ``amount`` appears as a standalone price in page text, in plain, western (82,000) or Indian (1,00,000) grouping."""
+    """True if ``amount`` appears as a standalone price in page text, in plain, western (82,000) or Indian (1,00,000) grouping.
+    Our own truncation marker is removed first: the count it reports is not a price on the page."""
     if not text or not amount or amount <= 0:
         return False
+    text = _CUT_MARKER.sub(" ", text)
     whole = int(round(amount))
     digits = str(whole)
     variants = {digits, f"{whole:,}"}

@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.agents.prompting import strip_links
 from app.core.config import settings
 from app.core.db import utcnow
 from app.integrations import _http, crustdata, native, olostep
@@ -369,29 +370,31 @@ class MarketIntelAdapter(Adapter):
         evidence = self._check_sources(client, result["sources"], claimed)
         supported = {k for k, ok in evidence["supported"].items() if ok}
         verified = "typical" in supported
-        notes = str(data.get("notes") or "")[:400]
+        notes = _http.fit(strip_links(_http.clean_text(data.get("notes"))), 400)
         if not verified:
             notes = (notes + " " if notes else "") + "No cited page contained the reported price, so the figures are not used."
         keep = lambda k: claimed[k] if verified and k in supported else None  # noqa: E731
         return {"delivery": "olostep", "currency": "INR", "low": keep("low"), "typical": keep("typical"), "high": keep("high"),
                 "verified": verified, "sources": result["sources"], "evidence": evidence["pages"], "notes": notes.strip(),
-                "answer_id": result["id"], "idempotency_key": idempotency_key}
+                "answer_id": result["id"], "idempotency_key": idempotency_key, "untrusted": True}
 
     @staticmethod
     def _check_sources(client, sources: list[str], claimed: dict) -> dict:
-        """Scrape up to three cited pages and record which claimed figures each one actually contains."""
+        """Scrape up to three cited pages and record which claimed figures each one actually contains. A page cut to the
+        scrape cap says ``truncated``: a figure only in the cut middle is then missing, so the check errs towards unverified."""
         supported = {k: False for k, v in claimed.items() if v}
         pages = []
         for url in sources[:3]:
             try:
-                text = client.scrape_markdown(url)["markdown"]
+                page = client.scrape_markdown(url)
             except IntegrationError:  # a page we cannot read is simply not evidence
                 pages.append({"url": url, "readable": False, "found": []})
                 continue
+            text = page.get("markdown") or ""
             found = [k for k, v in claimed.items() if v and olostep.price_in_text(text, v)]
             for k in found:
                 supported[k] = True
-            pages.append({"url": url, "readable": True, "found": found})
+            pages.append({"url": url, "readable": True, "found": found, **({"truncated": True} if page.get("truncated") else {})})
         return {"supported": supported, "pages": pages}
 
     def vendor_signals(self, vendor_name: str, idempotency_key: str | None = None) -> dict:
@@ -405,9 +408,12 @@ class MarketIntelAdapter(Adapter):
         data = result["data"] if isinstance(result["data"], dict) else {}
         sentiment = str(data.get("sentiment") or "").strip().lower()
         flags = data.get("risk_flags") if isinstance(data.get("risk_flags"), list) else []
+        # model-written from web pages and shown to people: links and addresses dropped, long text cut with a marker
+        shown = lambda v, cap: _http.fit(strip_links(_http.clean_text(v)), cap)  # noqa: E731
+        risk_flags = [f for f in (shown(f, 200) for f in flags[:10] if f) if f][:5]
         return {"delivery": "olostep", "sentiment": sentiment if sentiment in {"positive", "neutral", "negative"} else "neutral",
-                "summary": str(data.get("summary") or "")[:500], "risk_flags": [str(f)[:200] for f in flags if f][:5],
-                "sources": result["sources"], "answer_id": result["id"], "idempotency_key": idempotency_key}
+                "summary": shown(data.get("summary"), 500), "risk_flags": risk_flags,
+                "sources": result["sources"], "answer_id": result["id"], "idempotency_key": idempotency_key, "untrusted": True}
 
     def _simulated_price(self, org_id: int, category: str) -> dict:
         prices = sorted(v.catalog[category] for v in self.db.query(Vendor).filter(Vendor.org_id == org_id)
@@ -478,7 +484,7 @@ class PeopleDataAdapter(Adapter):
                                  months=months, search_limit=search_limit, max_credits=ceiling, category_queries=cats)
         estimated = client.credits_used <= 0  # the API reports usage in X-Credits-Used; fall back to the worst case if it does not
         used = leads.estimate_credits(search_limit, len(found)) if estimated else round(client.credits_used, 4)
-        return {**base, "delivery": "crustdata", "companies": [l.as_dict() for l in found], "count": len(found),
+        return {**base, "delivery": "crustdata", "untrusted": True, "companies": [l.as_dict() for l in found], "count": len(found),
                 "credits_used": used, "credits_estimated": estimated, "credit_ceiling": ceiling,
                 "notes": "Search first, then enrich only the companies kept; founders are Crustdata's people.founders."}
 
@@ -515,7 +521,7 @@ class PeopleDataAdapter(Adapter):
                 f"Contact enrichment could cost up to {plan.worst_case:g} credits but only {max(remaining, 0):g} of the "
                 f"{settings.crustdata_daily_credits:g}-credit daily budget is left. Nothing was spent.")
         out = contacts.enrich(crustdata.CrustdataClient(), profile_urls, approved_credits=approved_credits, types=types, verified=verified)
-        return {**base, "delivery": "crustdata", **out}
+        return {**base, "delivery": "crustdata", "untrusted": True, **out}
 
     def rank_by_hiring(self, org_id: int, *, companies: list[dict], days: int = 30, category: str | None = None,
                        max_credits: float | None = None, idempotency_key: str | None = None) -> dict:

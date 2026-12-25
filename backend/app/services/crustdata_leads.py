@@ -2,14 +2,20 @@
 
 Search first (about 0.03 credits per result), then enrich only the companies that survive filtering (2 credits each,
 for the ``people`` section only). All field names and operators come from the Crustdata 2025-11-01 reference:
-dates are ``YYYY-MM-DD`` and ranged with ``=>`` / ``=<``, round types are lowercase with underscores (``series_a``)."""
+dates are ``YYYY-MM-DD`` and ranged with ``=>`` / ``=<``, round types are lowercase with underscores (``series_a``).
+
+Everything read back is outside data: each ``Lead`` and ``Founder`` field is projected from the response, strings are
+cleaned and capped with a marker, numbers must be numbers and URLs must be plain http(s), so nothing else in a
+Crustdata record reaches the workflow, the UI or a prompt."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
-from app.integrations.crustdata import CreditBudgetExceeded, CrustdataClient, Filter, and_, cond
+from app.integrations.crustdata import (
+    CreditBudgetExceeded, CrustdataClient, Filter, and_, cond, id_field, number_field, text_field, url_field,
+)
 
 SEARCH_FIELDS = ["crustdata_company_id", "basic_info.name", "basic_info.primary_domain", "locations.headquarters",
                  "locations.city", "funding.last_round_type", "funding.last_round_amount_usd",
@@ -76,10 +82,16 @@ def _get(d: Any, path: str) -> Any:
 def to_lead(company: dict) -> Lead:
     """Search responses may be nested (``basic_info.name``) or flat; read either."""
     pick = lambda p: _get(company, p) if _get(company, p) is not None else company.get(p)  # noqa: E731
-    return Lead(company_id=pick("crustdata_company_id"), name=pick("basic_info.name"), domain=pick("basic_info.primary_domain"),
-                headquarters=pick("locations.headquarters"), round_type=pick("funding.last_round_type"),
-                round_amount_usd=pick("funding.last_round_amount_usd"), round_date=pick("funding.last_fundraise_date"),
-                headcount=pick("headcount.total"))
+    headcount = number_field(pick("headcount.total"))
+    return Lead(company_id=id_field(pick("crustdata_company_id")), name=text_field(pick("basic_info.name")),
+                domain=text_field(pick("basic_info.primary_domain"), 120), headquarters=text_field(pick("locations.headquarters")),
+                round_type=text_field(pick("funding.last_round_type"), 40),
+                round_amount_usd=number_field(pick("funding.last_round_amount_usd")), round_date=text_field(pick("funding.last_fundraise_date"), 32),
+                headcount=int(headcount) if headcount is not None else None)
+
+
+def founder(name: Any, title: Any, url: Any) -> Founder:
+    return Founder(name=text_field(name, 120), title=text_field(title, 160), linkedin_url=url_field(url))
 
 
 def in_city(company: dict, city: str) -> bool:
@@ -95,13 +107,12 @@ def founders_from_enrich(matches: list[dict]) -> dict[int, list[Founder]]:
     for row in matches or []:
         for m in row.get("matches", []):
             data = m.get("company_data") or {}
-            cid = data.get("crustdata_company_id")
+            cid = id_field(data.get("crustdata_company_id"))
             founders = []
-            for p in _get(data, "people.founders") or []:
-                founders.append(Founder(
-                    name=_get(p, "basic_profile.name") or _get(p, "professional_network.name"),
-                    title=_get(p, "basic_profile.current_title") or _get(p, "professional_network.current_title"),
-                    linkedin_url=_get(p, "social_handles.professional_network_identifier.profile_url")))
+            for p in (_get(data, "people.founders") or [])[:10]:
+                founders.append(founder(_get(p, "basic_profile.name") or _get(p, "professional_network.name"),
+                                        _get(p, "basic_profile.current_title") or _get(p, "professional_network.current_title"),
+                                        _get(p, "social_handles.professional_network_identifier.profile_url")))
             if cid is not None:
                 out[cid] = founders
     return out
@@ -165,8 +176,8 @@ def _founders_by_search(client: CrustdataClient, company_id: int) -> list[Founde
                      cond("experience.employment_details.current.seniority_level", "=", "Owner / Partner")),
         fields=["basic_profile.name", "basic_profile.current_title", "social_handles.professional_network_identifier.profile_url"],
         limit=5)
-    return [Founder(_get(p, "basic_profile.name"), _get(p, "basic_profile.current_title"),
-                    _get(p, "social_handles.professional_network_identifier.profile_url")) for p in res.get("profiles", [])]
+    return [founder(_get(p, "basic_profile.name"), _get(p, "basic_profile.current_title"),
+                    _get(p, "social_handles.professional_network_identifier.profile_url")) for p in res.get("profiles", [])[:5]]
 
 
 def table(leads: list[Lead]) -> str:
