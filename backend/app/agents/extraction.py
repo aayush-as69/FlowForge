@@ -8,9 +8,10 @@ import json
 import re
 from datetime import date, timedelta
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, field_validator
 
-from app.agents import llm
+from app.agents import llm, prompting
+from app.core.config import settings
 
 CATEGORY_KEYWORDS = {
     "laptop": ["laptop", "notebook", "macbook", "thinkpad"],
@@ -42,7 +43,10 @@ class Extracted(BaseModel):
     @field_validator("category")
     @classmethod
     def _cat(cls, v):
-        return v.lower().strip() if v else v
+        v = v.lower().strip() if v else v
+        if v and v not in CATEGORY_KEYWORDS:
+            raise ValueError(f"must be one of {sorted(CATEGORY_KEYWORDS)} or null")
+        return v or None
 
 
 class ExtractionResult(BaseModel):
@@ -213,27 +217,29 @@ SYSTEM_PROMPT = (
     "You extract structured procurement requests. Return ONLY a JSON object with keys: item, category "
     f"(one of {sorted(CATEGORY_KEYWORDS)} or null), quantity (integer), purpose, required_date (ISO date or null), "
     "required_date_text, budget (integer INR; convert lakh/crore), requirements, requester_name. "
-    "Use null when unknown. Never invent values."
+    "Use null when unknown. Never invent values. " + prompting.UNTRUSTED_NOTICE
 )
+
+
+def _user_prompt(text: str, today: date) -> str:
+    return f"Today is {today.isoformat()}.\nThe request:\n" + prompting.fence_untrusted(text, "request", cap=settings.llm_prompt_chars)
 
 
 def extract(text: str, today: date | None = None) -> ExtractionResult:
     today = today or date.today()
     if llm.available():
-        data = llm.complete_json(SYSTEM_PROMPT, f"Today is {today.isoformat()}.\nRequest:\n{text}")
-        if data:
-            try:
-                fields = Extracted.model_validate(data)
-                base = heuristic_extract(text, today)
-                # LLM output is validated, then gaps are filled by deterministic parsing
-                merged = fields.model_copy(update={
-                    k: v for k, v in base.fields.model_dump().items() if getattr(fields, k) is None and v is not None
-                })
-                score = sum(w for f, w in {"category": 0.3, "quantity": 0.15, "budget": 0.25, "required_date": 0.2, "purpose": 0.1}.items()
-                            if getattr(merged, f) is not None)
-                return ExtractionResult(fields=merged, confidence=round(score, 2), engine=llm.engine_name(), notes=base.notes)
-            except ValidationError:
-                pass
+        fields = llm.complete_model(SYSTEM_PROMPT, _user_prompt(text, today), Extracted)
+        if fields is not None:
+            base = heuristic_extract(text, today)
+            # LLM output is validated, then gaps are filled by deterministic parsing
+            merged = fields.model_copy(update={
+                k: v for k, v in base.fields.model_dump().items() if getattr(fields, k) is None and v is not None
+            })
+            score = sum(w for f, w in {"category": 0.3, "quantity": 0.15, "budget": 0.25, "required_date": 0.2, "purpose": 0.1}.items()
+                        if getattr(merged, f) is not None)
+            notes = base.notes + ([f"The request is longer than {settings.llm_prompt_chars} characters; the model read its start and end only"]
+                                  if len(text) > settings.llm_prompt_chars > 0 else [])
+            return ExtractionResult(fields=merged, confidence=round(score, 2), engine=llm.engine_name(), notes=notes)
         result = heuristic_extract(text, today)
         result.notes.append("LLM extraction unavailable or invalid; used rule-based parser")
         return result

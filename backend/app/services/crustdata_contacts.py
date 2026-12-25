@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, field
 
+from app.integrations import _http
 from app.integrations import crustdata as cd
 
 MAX_PEOPLE = 25  # the API's per-request identifier limit
@@ -67,18 +68,31 @@ def preview(profile_urls: list[str], types: list[str] | None = None, verified: b
                        worst_case=round(each * len(urls), 2), skipped=skipped)
 
 
+def _emails(values) -> list[dict]:
+    return [{"email": cd.text_field(e.get("email"), 254), "status": cd.text_field(e.get("status"), 40)}
+            for e in (values if isinstance(values, list) else [])[:10] if isinstance(e, dict)]
+
+
+def _phone(value):
+    return cd.text_field(value, 40) if isinstance(value, (str, int)) and not isinstance(value, bool) else _http.clean_tree(value, 80)
+
+
 def parse(rows: list[dict]) -> list[dict]:
-    """One flat record per identifier. A match without the requested data is reported as such, never filled in."""
+    """One flat record per identifier. A match without the requested data is reported as such, never filled in.
+    Only the contact fields asked for are kept, each cleaned and bounded: this is outside data."""
     out = []
     for row in rows or []:
+        if not isinstance(row, dict):
+            continue
         person = ((row.get("matches") or [{}])[0] or {}).get("person_data") or {}
         contact = person.get("contact") or {}
+        phones = contact.get("phone_numbers")
         out.append({
-            "profile_url": row.get("matched_on"),
-            "match_status": row.get("match_status") or ("matched" if row.get("matches") else "not_found"),
-            "business_emails": [{"email": e.get("email"), "status": e.get("status")} for e in contact.get("business_emails") or []],
-            "personal_emails": [{"email": e.get("email"), "status": e.get("status")} for e in contact.get("personal_emails") or []],
-            "phone_numbers": list(contact.get("phone_numbers") or []),
+            "profile_url": cd.text_field(row.get("matched_on"), 500),
+            "match_status": cd.text_field(row.get("match_status"), 40) or ("matched" if row.get("matches") else "not_found"),
+            "business_emails": _emails(contact.get("business_emails")),
+            "personal_emails": _emails(contact.get("personal_emails")),
+            "phone_numbers": [_phone(p) for p in (phones if isinstance(phones, list) else [])[:10]],
         })
     return out
 

@@ -4,8 +4,15 @@ from __future__ import annotations
 
 import json
 
-from app.agents import llm
+from app.agents import llm, prompting
+from app.core.config import settings
 from app.services.policy_engine import inr
+
+RATIONALE_CHARS = 600
+RATIONALE_PROMPT = (
+    "You are an operations analyst. In 2 sentences, explain to an approver why this exception needs a decision. "
+    "Use only the facts given. The facts quote vendor names and vendor-supplied details. " + prompting.UNTRUSTED_NOTICE
+)
 
 
 def vendor_recommendation(offers: list[dict], selected: dict, days: int | None) -> str:
@@ -62,10 +69,16 @@ def anomaly_review(details: dict, rejected: list[dict], budget: int | None, days
 
 
 def ai_rationale(facts: dict) -> str | None:
-    """Optional LLM-written rationale. Returns None when no LLM is configured."""
-    return llm.complete_text(
-        "You are an operations analyst. In 2 sentences, explain to an approver why this exception needs a decision. "
-        "Use only the facts given.", json.dumps(facts, default=str))
+    """Optional LLM-written rationale. Returns None when no LLM is configured or the call fails.
+
+    The facts carry vendor-written text, so they go in as untrusted data, and links or addresses the model repeats are
+    removed before the rationale is shown to an approver."""
+    if not llm.available():
+        return None
+    text = llm.complete_text(RATIONALE_PROMPT, "The facts (JSON):\n" + prompting.fence_untrusted(
+        json.dumps(facts, default=str, ensure_ascii=False), "facts", cap=settings.llm_prompt_chars))
+    text = prompting.strip_links(text or "")
+    return prompting.truncate(text, RATIONALE_CHARS, "rationale") if text else None
 
 
 def final_outcome(po: dict, vendor: str, humans: int, exceptions: int, auto_resolved: int) -> str:

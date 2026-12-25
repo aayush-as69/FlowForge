@@ -6,7 +6,10 @@ remaining budget, and a stored document can be read back. They are labelled hone
 To use an external system instead, implement the same adapter methods and register the adapter under the same key.
 
 Every write is keyed by its natural identity (organisation, document type, PO number, ...), so a retry or a re-run of a
-step returns the same record and never double-posts."""
+step returns the same record and never double-posts. Each write reads first; when two runs race past that read, the
+loser's insert fails on the unique constraint inside a savepoint and it returns the winner's row instead of an error.
+The tool layer's ``idempotency_key`` is echoed back but not needed for this: the natural key already identifies the
+operation, including one made in an earlier session with another key."""
 from __future__ import annotations
 
 import hashlib
@@ -33,6 +36,20 @@ HIRE_WORDS = ("new employee", "new hire", "joining", "onboard", "new joiner")
 
 def ref(prefix: str, *parts) -> str:
     return f"{prefix}-{hashlib.sha1('|'.join(str(p) for p in parts).encode()).hexdigest()[:8].upper()}"
+
+
+def _insert_or_existing(db: Session, row, find):
+    """Add ``row`` inside a savepoint. If a concurrent run inserted the same natural key first, return its row instead."""
+    try:
+        with db.begin_nested():
+            db.add(row)
+            db.flush()
+    except IntegrityError:
+        existing = find()
+        if existing is None:  # the constraint that failed was not the natural key: a real error
+            raise
+        return existing, False
+    return row, True
 
 
 def resolve_org_id(db: Session, org_id: int | None) -> int:
@@ -188,12 +205,16 @@ def match_invoice(db: Session, org_id: int, po_number: str, ordered_quantity: in
 # ---- ERP ---------------------------------------------------------------------------------------------------------------
 
 def create_purchase_order(db: Session, org_id: int, po: dict, idempotency_key: str | None = None) -> dict:
+    """Post a PO to the ERP once. A repeat for the same PO number (same idempotency key or not) returns the posted
+    document; only a re-issue with new terms (a vendor substitution) changes it."""
     number = po["po_number"]
-    doc = db.query(ErpDocument).filter(ErpDocument.org_id == org_id, ErpDocument.doc_type == "PO", ErpDocument.po_number == number).first()
+    find = lambda: db.query(ErpDocument).filter(ErpDocument.org_id == org_id, ErpDocument.doc_type == "PO",  # noqa: E731
+                                                ErpDocument.po_number == number).first()
+    doc = find()
     if doc is None:
-        doc = ErpDocument(org_id=org_id, doc_type="PO", reference=f"ERP-{number}", po_number=number, vendor_id=po.get("vendor_id"),
-                          amount=int(po["total"]), gl_account=GL_BY_CATEGORY.get(po.get("category") or "", DEFAULT_GL), created_at=utcnow())
-        db.add(doc)
+        doc, _ = _insert_or_existing(db, ErpDocument(
+            org_id=org_id, doc_type="PO", reference=f"ERP-{number}", po_number=number, vendor_id=po.get("vendor_id"),
+            amount=int(po["total"]), gl_account=GL_BY_CATEGORY.get(po.get("category") or "", DEFAULT_GL), created_at=utcnow()), find)
     # a vendor substitution re-issues the same PO number with new terms, so the posted document has to follow it
     doc.vendor_id, doc.amount, doc.status = po.get("vendor_id"), int(po["total"]), "posted"
     db.flush()
@@ -241,11 +262,11 @@ def verify_new_hire(db: Session, org_id: int, purpose: str) -> dict:
 def store_document(db: Session, org_id: int, name: str, content: str, idempotency_key: str | None = None) -> dict:
     sha = hashlib.sha1(content.encode()).hexdigest()
     path = f"doc://flowforge/procurement/{name}#{sha[:8]}"
-    row = db.query(StoredDocument).filter(StoredDocument.org_id == org_id, StoredDocument.ref == path).first()
-    if row is None:
-        row = StoredDocument(org_id=org_id, name=name, ref=path, content=content, sha1=sha, size=len(content.encode()), created_at=utcnow())
-        db.add(row)
-        db.flush()
+    find = lambda: db.query(StoredDocument).filter(StoredDocument.org_id == org_id, StoredDocument.ref == path).first()  # noqa: E731
+    row = find()
+    if row is None:  # the ref carries the content hash, so the same document always lands on the same row
+        row, _ = _insert_or_existing(db, StoredDocument(org_id=org_id, name=name, ref=path, content=content, sha1=sha,
+                                                        size=len(content.encode()), created_at=utcnow()), find)
     return {"ref": row.ref, "bytes": row.size, "idempotency_key": idempotency_key}
 
 

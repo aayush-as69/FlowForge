@@ -16,10 +16,13 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.agents.prompting import strip_links
 from app.core.config import settings
 from app.core.db import utcnow
-from app.integrations import crustdata, native, olostep
-from app.integrations.errors import IntegrationError, IntegrationTimeout, IntegrationUnavailable  # noqa: F401 - re-exported
+from app.integrations import _http, crustdata, native, olostep
+from app.integrations.errors import (  # noqa: F401 - re-exported
+    IntegrationError, IntegrationRateLimited, IntegrationServerError, IntegrationTimeout, IntegrationUnavailable,
+)
 from app.models import Integration, Vendor
 
 
@@ -80,6 +83,8 @@ class AccountingAdapter(NativeAdapter):
         return native.match_invoice(self.db, self.org_id, po_number, ordered_quantity, unit_price)
 
     def release_payment(self, po_number: str, idempotency_key: str | None = None) -> dict:  # destructive: never granted to the agent
+        # No payment rail is connected: this records nothing and moves no money, so a repeat cannot pay twice. A real rail
+        # must forward ``idempotency_key`` to the provider and look the payment up before re-sending on a timeout.
         return {"released": True, "idempotency_key": idempotency_key}
 
 
@@ -157,23 +162,38 @@ def _resend_sender() -> str:
     return clean_sender(settings.resend_from or settings.smtp_from or settings.smtp_user)
 
 
+def _resend_call(method: str, path: str, **kw):
+    """``_resend_request`` with one ``integration.http`` trace event per call (status and latency only)."""
+    return _http.traced("resend", method, path, lambda: _resend_request(method, path, **kw))
+
+
 def _resend_error(resp) -> tuple[str, str]:
     try:
         body = resp.json()
-        return str(body.get("name") or ""), str(body.get("message") or resp.text[:200])
+        return _http.fit(body.get("name") or "", 60), _http.safe_detail(body.get("message") or resp.text)
     except Exception:  # noqa: BLE001
-        return "", resp.text[:200]
+        return "", _http.safe_detail(getattr(resp, "text", ""))
 
 
 class EmailAdapter(NativeAdapter):
     """Delivery is real once configured: over HTTPS through Resend (RESEND_API_KEY), else over SMTP (SMTP_HOST).
     With neither, a send is recorded as simulated. SMTP ports are blocked on some hosts (Render's free tier), which is
-    why the HTTPS path exists."""
+    why the HTTPS path exists.
+
+    Idempotency: Resend receives the tool's idempotency key as ``Idempotency-Key`` and drops a repeat for 24 hours, so a
+    send that timed out can be made again. Plain SMTP has no such key (the stable Message-ID only lets a recipient spot
+    a duplicate), so ``idempotent`` is False there and a timeout after the message was handed over is raised as
+    ``OutcomeUnknown``, not as a transient error: nobody should resend it before checking whether it arrived."""
     key = "email"
 
     @property
     def live(self) -> bool:
         return email_is_live()
+
+    @property
+    def idempotent(self) -> bool:
+        """True when repeating a send with the same idempotency key cannot deliver a second copy."""
+        return not self.live or self.via_resend
 
     @property
     def via_resend(self) -> bool:
@@ -186,7 +206,7 @@ class EmailAdapter(NativeAdapter):
         ok = False
         try:
             if self.via_resend:
-                resp = _resend_request("GET", "/domains")
+                resp = _resend_call("GET", "/domains")
                 # a send-only key is rejected by this endpoint with restricted_api_key, which still proves the key is valid
                 ok = resp.status_code == 200 or (resp.status_code == 401 and _resend_error(resp)[0] == "restricted_api_key")
                 # a valid key is not enough: a malformed sender makes every send fail, so the card must not read as connected
@@ -221,19 +241,28 @@ class EmailAdapter(NativeAdapter):
         msg["Subject"] = shown
         msg["Message-ID"] = f"<{message_id}@flowforge>"  # stable per idempotency key, so a retried send is recognisable
         msg.set_content(body)
-        try:
+        try:  # nothing has been handed over yet, so a failure here is safe to retry
             smtp = _smtp_connect()
-            try:
-                smtp.send_message(msg)
-            finally:
-                try:
-                    smtp.quit()
-                except Exception:  # noqa: BLE001
-                    smtp.close()
         except (TimeoutError, socket.timeout) as e:
             raise IntegrationTimeout(f"Mail server timed out: {e}") from e
+        except smtplib.SMTPAuthenticationError as e:  # will fail the same way until the credentials change
+            raise IntegrationUnavailable(f"Mail server rejected the login: {e.smtp_code}") from e
         except (smtplib.SMTPException, OSError) as e:
-            raise IntegrationUnavailable(f"Mail server refused or could not be reached: {e}") from e
+            raise _http.IntegrationUnreachable(f"Mail server refused or could not be reached: {e}") from e
+        try:
+            smtp.send_message(msg)
+        except (TimeoutError, socket.timeout) as e:
+            raise _http.OutcomeUnknown(f"Mail server timed out while taking the message ({e}); it may have been delivered, "
+                                       "so check the recipient's inbox before sending again") from e
+        except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError) as e:
+            raise IntegrationUnavailable(f"Mail server refused the message: {e}") from e
+        except (smtplib.SMTPException, OSError) as e:
+            raise IntegrationUnavailable(f"Mail server connection failed while sending ({e}); the message may have been delivered") from e
+        finally:
+            try:
+                smtp.quit()
+            except Exception:  # noqa: BLE001
+                smtp.close()
         return {"message_id": message_id, "to": recipient, "subject": msg["Subject"], "queued": True,
                 "idempotency_key": idempotency_key, "delivery": "smtp"}
 
@@ -247,18 +276,32 @@ class EmailAdapter(NativeAdapter):
         payload = {"from": sender, "to": [recipient], "subject": subject, "text": body, "headers": {"X-FlowForge-Message": message_id}}
         key = (idempotency_key or message_id)[:256]  # a retried send is deduplicated by Resend for 24 hours
         try:
-            resp = _resend_request("POST", "/emails", json=payload, headers={"Idempotency-Key": key})
-        except httpx.TimeoutException as e:
-            raise IntegrationTimeout(f"Email API timed out: {e}") from e
+            resp = _resend_call("POST", "/emails", json=payload, headers={"Idempotency-Key": key})
+        except httpx.TimeoutException as e:  # safe to repeat: Resend drops a second send with the same key
+            raise IntegrationTimeout(f"Email API timed out: {e.__class__.__name__}") from e
+        except httpx.ConnectError as e:
+            raise _http.IntegrationUnreachable(f"Email API could not be reached: {e.__class__.__name__}") from e
         except httpx.HTTPError as e:
-            raise IntegrationUnavailable(f"Email API could not be reached: {e}") from e
+            raise IntegrationUnavailable(f"Email API could not be reached: {e.__class__.__name__}") from e
         if resp.status_code in (200, 201):
-            return {"message_id": message_id, "provider_id": resp.json().get("id"), "to": recipient, "subject": subject, "queued": True,
+            try:
+                provider_id = _http.fit(resp.json().get("id"), 80) or None
+            except (ValueError, AttributeError):
+                provider_id = None
+            return {"message_id": message_id, "provider_id": provider_id, "to": recipient, "subject": subject, "queued": True,
                     "idempotency_key": idempotency_key, "delivery": "resend"}
         name, message = _resend_error(resp)
-        if resp.status_code in (429, 500, 502, 503, 504) or name == "concurrent_idempotent_requests":
-            raise IntegrationUnavailable(f"Email API unavailable ({resp.status_code} {name}): {message}")
-        raise IntegrationError(f"Email API rejected the message ({resp.status_code} {name}): {message}")
+        detail = f"({resp.status_code} {name}): {message}"
+        retry_after = _http.parse_retry_after(_http.headers_of(resp).get("Retry-After"))
+        if resp.status_code == 429:
+            raise IntegrationRateLimited(f"Email API unavailable {detail}", retry_after)
+        if name == "concurrent_idempotent_requests":  # the first send with this key is still in flight: wait, then ask again
+            raise IntegrationRateLimited(f"Email API unavailable {detail}", retry_after or 1.0)
+        if resp.status_code >= 500:
+            raise IntegrationServerError(f"Email API unavailable {detail}")
+        if name == "invalid_idempotent_request":
+            raise IntegrationError(f"Email API refused a different message under an idempotency key already used {detail}")
+        raise IntegrationError(f"Email API rejected the message {detail}")
 
 
 class VendorDBAdapter(NativeAdapter):
@@ -329,29 +372,31 @@ class MarketIntelAdapter(Adapter):
         evidence = self._check_sources(client, result["sources"], claimed)
         supported = {k for k, ok in evidence["supported"].items() if ok}
         verified = "typical" in supported
-        notes = str(data.get("notes") or "")[:400]
+        notes = _http.fit(strip_links(_http.clean_text(data.get("notes"))), 400)
         if not verified:
             notes = (notes + " " if notes else "") + "No cited page contained the reported price, so the figures are not used."
         keep = lambda k: claimed[k] if verified and k in supported else None  # noqa: E731
         return {"delivery": "olostep", "currency": "INR", "low": keep("low"), "typical": keep("typical"), "high": keep("high"),
                 "verified": verified, "sources": result["sources"], "evidence": evidence["pages"], "notes": notes.strip(),
-                "answer_id": result["id"], "idempotency_key": idempotency_key}
+                "answer_id": result["id"], "idempotency_key": idempotency_key, "untrusted": True}
 
     @staticmethod
     def _check_sources(client, sources: list[str], claimed: dict) -> dict:
-        """Scrape up to three cited pages and record which claimed figures each one actually contains."""
+        """Scrape up to three cited pages and record which claimed figures each one actually contains. A page cut to the
+        scrape cap says ``truncated``: a figure only in the cut middle is then missing, so the check errs towards unverified."""
         supported = {k: False for k, v in claimed.items() if v}
         pages = []
         for url in sources[:3]:
             try:
-                text = client.scrape_markdown(url)["markdown"]
+                page = client.scrape_markdown(url)
             except IntegrationError:  # a page we cannot read is simply not evidence
                 pages.append({"url": url, "readable": False, "found": []})
                 continue
+            text = page.get("markdown") or ""
             found = [k for k, v in claimed.items() if v and olostep.price_in_text(text, v)]
             for k in found:
                 supported[k] = True
-            pages.append({"url": url, "readable": True, "found": found})
+            pages.append({"url": url, "readable": True, "found": found, **({"truncated": True} if page.get("truncated") else {})})
         return {"supported": supported, "pages": pages}
 
     def vendor_signals(self, vendor_name: str, idempotency_key: str | None = None) -> dict:
@@ -365,9 +410,12 @@ class MarketIntelAdapter(Adapter):
         data = result["data"] if isinstance(result["data"], dict) else {}
         sentiment = str(data.get("sentiment") or "").strip().lower()
         flags = data.get("risk_flags") if isinstance(data.get("risk_flags"), list) else []
+        # model-written from web pages and shown to people: links and addresses dropped, long text cut with a marker
+        shown = lambda v, cap: _http.fit(strip_links(_http.clean_text(v)), cap)  # noqa: E731
+        risk_flags = [f for f in (shown(f, 200) for f in flags[:10] if f) if f][:5]
         return {"delivery": "olostep", "sentiment": sentiment if sentiment in {"positive", "neutral", "negative"} else "neutral",
-                "summary": str(data.get("summary") or "")[:500], "risk_flags": [str(f)[:200] for f in flags if f][:5],
-                "sources": result["sources"], "answer_id": result["id"], "idempotency_key": idempotency_key}
+                "summary": shown(data.get("summary"), 500), "risk_flags": risk_flags,
+                "sources": result["sources"], "answer_id": result["id"], "idempotency_key": idempotency_key, "untrusted": True}
 
     def _simulated_price(self, org_id: int, category: str) -> dict:
         prices = sorted(v.catalog[category] for v in self.db.query(Vendor).filter(Vendor.org_id == org_id)
@@ -438,7 +486,7 @@ class PeopleDataAdapter(Adapter):
                                  months=months, search_limit=search_limit, max_credits=ceiling, category_queries=cats)
         estimated = client.credits_used <= 0  # the API reports usage in X-Credits-Used; fall back to the worst case if it does not
         used = leads.estimate_credits(search_limit, len(found)) if estimated else round(client.credits_used, 4)
-        return {**base, "delivery": "crustdata", "companies": [l.as_dict() for l in found], "count": len(found),
+        return {**base, "delivery": "crustdata", "untrusted": True, "companies": [l.as_dict() for l in found], "count": len(found),
                 "credits_used": used, "credits_estimated": estimated, "credit_ceiling": ceiling,
                 "notes": "Search first, then enrich only the companies kept; founders are Crustdata's people.founders."}
 
@@ -475,7 +523,7 @@ class PeopleDataAdapter(Adapter):
                 f"Contact enrichment could cost up to {plan.worst_case:g} credits but only {max(remaining, 0):g} of the "
                 f"{settings.crustdata_daily_credits:g}-credit daily budget is left. Nothing was spent.")
         out = contacts.enrich(crustdata.CrustdataClient(), profile_urls, approved_credits=approved_credits, types=types, verified=verified)
-        return {**base, "delivery": "crustdata", **out}
+        return {**base, "delivery": "crustdata", "untrusted": True, **out}
 
     def rank_by_hiring(self, org_id: int, *, companies: list[dict], days: int = 30, category: str | None = None,
                        max_credits: float | None = None, idempotency_key: str | None = None) -> dict:
