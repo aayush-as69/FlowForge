@@ -8,7 +8,11 @@ signals on the open web. Only the endpoints FlowForge needs are wrapped:
 * ``GET  /user/credits/info`` – cheap authenticated call used as a health check
 
 Everything raised here is an ``IntegrationError`` subclass so the tool layer turns it into a normal workflow
-exception. The API key is read from settings and only ever sent server-side."""
+exception: a timeout, a 429 (with the Retry-After it asked for) and a 5xx are transient, a refused key or a bad request
+is not. Olostep takes no idempotency key, so an answer or scrape repeated after a timeout runs (and is billed) again;
+both only read the web, so a repeat changes nothing but the credit count. Everything that comes back is outside text:
+it is projected to the fields FlowForge uses, cleaned of control characters, capped with a visible marker and marked
+``untrusted``. The API key is read from settings and only ever sent server-side."""
 from __future__ import annotations
 
 import json
@@ -18,7 +22,12 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
+from app.integrations import _http
 from app.integrations.errors import IntegrationError, IntegrationTimeout, IntegrationUnavailable
+
+PROVIDER = "Olostep"
+SCRAPE_CAP = 50_000  # chars of page markdown kept for evidence checks; the rest is cut with a marker
+ANSWER_FIELD_CAP = 2_000  # chars per string in a research answer
 
 
 def configured() -> bool:
@@ -26,35 +35,36 @@ def configured() -> bool:
 
 
 class OlostepClient:
-    def __init__(self, api_key: str | None = None, base_url: str | None = None, timeout: float | None = None):
+    def __init__(self, api_key: str | None = None, base_url: str | None = None, timeout: float | None = None, *,
+                 http: httpx.Client | None = None):
         self.api_key = api_key or settings.olostep_api_key
         self.base_url = (base_url or settings.olostep_base_url).rstrip("/")
         self.timeout = timeout or settings.olostep_timeout
+        self._http = http  # a test transport; module-level httpx.request otherwise
         if not self.api_key:
             raise IntegrationUnavailable("Olostep is not configured (set OLOSTEP_API_KEY)")
 
     # ------------------------------------------------------------ transport
     def _request(self, method: str, path: str, body: dict | None = None) -> dict:
+        send = (self._http or httpx).request
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
         try:
-            resp = httpx.request(method, f"{self.base_url}{path}", json=body, timeout=self.timeout,
-                                 headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"})
-        except httpx.TimeoutException as exc:
-            raise IntegrationTimeout(f"Olostep did not answer within {self.timeout:g}s") from exc
+            resp = _http.traced("olostep", method, path, lambda: send(method, f"{self.base_url}{path}", json=body,
+                                                                     timeout=self.timeout, headers=headers))
         except httpx.HTTPError as exc:
-            raise IntegrationUnavailable(f"Olostep could not be reached: {exc.__class__.__name__}") from exc
+            raise _http.transport_error(PROVIDER, exc, self.timeout) from exc
         if resp.status_code in (401, 402, 403):
             raise IntegrationUnavailable("Olostep rejected the API key or the account is out of credits")
-        if resp.status_code == 429:
-            raise IntegrationUnavailable("Olostep rate limit reached; retry shortly")
         if resp.status_code in (408, 504):
             raise IntegrationTimeout("Olostep timed out while researching")
         if resp.status_code >= 400:
             detail = ""
-            try:
-                detail = (resp.json().get("error") or {}).get("message", "")
-            except (ValueError, AttributeError):
-                pass
-            raise IntegrationError(f"Olostep returned HTTP {resp.status_code}" + (f": {detail}" if detail else ""))
+            if resp.status_code < 500 and resp.status_code != 429:
+                try:
+                    detail = (resp.json().get("error") or {}).get("message", "")
+                except (ValueError, AttributeError):
+                    pass
+            raise _http.status_error(PROVIDER, resp.status_code, resp, detail)
         try:
             data = resp.json()
         except ValueError as exc:
@@ -69,14 +79,19 @@ class OlostepClient:
             body["json_format"] = json_format
         raw = self._request("POST", "/v1/answers", body)
         result = raw.get("result") or {}
-        return {"id": raw.get("id"), "data": parse_json_content(result.get("json_content")),
-                "sources": clean_sources(result.get("sources"))}
+        return {"id": _http.fit(raw.get("id"), 80) or None,
+                "data": _http.clean_tree(parse_json_content(result.get("json_content")), ANSWER_FIELD_CAP),
+                "sources": clean_sources(result.get("sources")), "untrusted": True}
 
     def scrape_markdown(self, url: str) -> dict:
+        """One page as markdown. The text is web content: a cap keeps head and tail with a marker, and ``truncated``
+        says so, so a price-evidence check knows it did not see the whole page."""
         raw = self._request("POST", "/v1/scrapes", {"url_to_scrape": url, "formats": ["markdown"]})
         result = raw.get("result") or {}
-        return {"id": raw.get("id"), "url": url, "markdown": result.get("markdown_content") or "",
-                "title": (result.get("page_metadata") or {}).get("title")}
+        text = _http.clean_text(result.get("markdown_content"))
+        return {"id": _http.fit(raw.get("id"), 80) or None, "url": url, "markdown": _http.clean_text(text, SCRAPE_CAP, "page markdown"),
+                "chars": len(text), "truncated": len(text) > SCRAPE_CAP,
+                "title": _http.fit((result.get("page_metadata") or {}).get("title"), 300) or None, "untrusted": True}
 
     def health(self) -> bool:
         self._request("GET", "/user/credits/info")
@@ -105,8 +120,9 @@ def clean_sources(sources: Any) -> list[str]:
         return []
     out: list[str] = []
     for s in sources:
-        if isinstance(s, str) and re.match(r"^https?://", s.strip(), re.I) and s.strip() not in out:
-            out.append(s.strip()[:500])
+        url = _http.clean_text(s) if isinstance(s, str) else ""
+        if re.match(r"^https?://\S+$", url, re.I) and len(url) <= 500 and url not in out:  # an over-long URL is dropped, not cut
+            out.append(url)
     return out[:10]
 
 
@@ -138,10 +154,15 @@ def parse_amount(value: Any) -> float | None:
     return number if number > 0 else None
 
 
+_CUT_MARKER = re.compile(r"\[truncated \d+ chars of [^\]\n]{0,60}\]")
+
+
 def price_in_text(text: str, amount: float) -> bool:
-    """True if ``amount`` appears as a standalone price in page text, in plain, western (82,000) or Indian (1,00,000) grouping."""
+    """True if ``amount`` appears as a standalone price in page text, in plain, western (82,000) or Indian (1,00,000) grouping.
+    Our own truncation marker is removed first: the count it reports is not a price on the page."""
     if not text or not amount or amount <= 0:
         return False
+    text = _CUT_MARKER.sub(" ", text)
     whole = int(round(amount))
     digits = str(whole)
     variants = {digits, f"{whole:,}"}
