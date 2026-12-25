@@ -778,4 +778,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # `python -m evals.runner` loads this file as __main__, while the targets import `evals.runner`. Run the imported copy so
+    # both sides share one TargetOutput class (otherwise every target result would be wrapped a second time).
+    from evals import runner as _runner
+
+    sys.exit(_runner.main())

@@ -34,8 +34,17 @@ def sleeps(monkeypatch):
     return waited
 
 
+_REAL_TOOLS = dict(TOOLS)
+
+
 def make_sctx(db, users, wf=None):
-    wf = wf or run_request(db, users, ROUTINE)
+    if wf is None:  # run the routine request with the real tools, even when a test has already stubbed one
+        stubbed = dict(TOOLS)
+        TOOLS.update(_REAL_TOOLS)
+        try:
+            wf = run_request(db, users, ROUTINE)
+        finally:
+            TOOLS.update(stubbed)
     step = wf_engine.steps_of(db, wf)[0]
     definition = dataclasses.replace(registry.get("procurement.standard"), agent_scopes=ALL_SCOPES)
     sdef = StepDef(key=step.key, name="harness test", handler=lambda s: None, allowed_tools=tuple(TOOLS))
