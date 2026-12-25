@@ -8,7 +8,11 @@ signals on the open web. Only the endpoints FlowForge needs are wrapped:
 * ``GET  /user/credits/info`` – cheap authenticated call used as a health check
 
 Everything raised here is an ``IntegrationError`` subclass so the tool layer turns it into a normal workflow
-exception. The API key is read from settings and only ever sent server-side."""
+exception: a timeout, a 429 (with the Retry-After it asked for) and a 5xx are transient, a refused key or a bad request
+is not. Olostep takes no idempotency key, so an answer or scrape repeated after a timeout runs (and is billed) again;
+both only read the web, so a repeat changes nothing but the credit count. Everything that comes back is outside text:
+it is projected to the fields FlowForge uses, cleaned of control characters, capped with a visible marker and marked
+``untrusted``. The API key is read from settings and only ever sent server-side."""
 from __future__ import annotations
 
 import json
@@ -18,7 +22,10 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
+from app.integrations import _http
 from app.integrations.errors import IntegrationError, IntegrationTimeout, IntegrationUnavailable
+
+PROVIDER = "Olostep"
 
 
 def configured() -> bool:
@@ -26,35 +33,36 @@ def configured() -> bool:
 
 
 class OlostepClient:
-    def __init__(self, api_key: str | None = None, base_url: str | None = None, timeout: float | None = None):
+    def __init__(self, api_key: str | None = None, base_url: str | None = None, timeout: float | None = None, *,
+                 http: httpx.Client | None = None):
         self.api_key = api_key or settings.olostep_api_key
         self.base_url = (base_url or settings.olostep_base_url).rstrip("/")
         self.timeout = timeout or settings.olostep_timeout
+        self._http = http  # a test transport; module-level httpx.request otherwise
         if not self.api_key:
             raise IntegrationUnavailable("Olostep is not configured (set OLOSTEP_API_KEY)")
 
     # ------------------------------------------------------------ transport
     def _request(self, method: str, path: str, body: dict | None = None) -> dict:
+        send = (self._http or httpx).request
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
         try:
-            resp = httpx.request(method, f"{self.base_url}{path}", json=body, timeout=self.timeout,
-                                 headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"})
-        except httpx.TimeoutException as exc:
-            raise IntegrationTimeout(f"Olostep did not answer within {self.timeout:g}s") from exc
+            resp = _http.traced("olostep", method, path, lambda: send(method, f"{self.base_url}{path}", json=body,
+                                                                     timeout=self.timeout, headers=headers))
         except httpx.HTTPError as exc:
-            raise IntegrationUnavailable(f"Olostep could not be reached: {exc.__class__.__name__}") from exc
+            raise _http.transport_error(PROVIDER, exc, self.timeout) from exc
         if resp.status_code in (401, 402, 403):
             raise IntegrationUnavailable("Olostep rejected the API key or the account is out of credits")
-        if resp.status_code == 429:
-            raise IntegrationUnavailable("Olostep rate limit reached; retry shortly")
         if resp.status_code in (408, 504):
             raise IntegrationTimeout("Olostep timed out while researching")
         if resp.status_code >= 400:
             detail = ""
-            try:
-                detail = (resp.json().get("error") or {}).get("message", "")
-            except (ValueError, AttributeError):
-                pass
-            raise IntegrationError(f"Olostep returned HTTP {resp.status_code}" + (f": {detail}" if detail else ""))
+            if resp.status_code < 500 and resp.status_code != 429:
+                try:
+                    detail = (resp.json().get("error") or {}).get("message", "")
+                except (ValueError, AttributeError):
+                    pass
+            raise _http.status_error(PROVIDER, resp.status_code, resp, detail)
         try:
             data = resp.json()
         except ValueError as exc:

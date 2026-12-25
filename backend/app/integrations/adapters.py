@@ -18,8 +18,10 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import utcnow
-from app.integrations import crustdata, native, olostep
-from app.integrations.errors import IntegrationError, IntegrationTimeout, IntegrationUnavailable  # noqa: F401 - re-exported
+from app.integrations import _http, crustdata, native, olostep
+from app.integrations.errors import (  # noqa: F401 - re-exported
+    IntegrationError, IntegrationRateLimited, IntegrationServerError, IntegrationTimeout, IntegrationUnavailable,
+)
 from app.models import Integration, Vendor
 
 
@@ -157,23 +159,38 @@ def _resend_sender() -> str:
     return clean_sender(settings.resend_from or settings.smtp_from or settings.smtp_user)
 
 
+def _resend_call(method: str, path: str, **kw):
+    """``_resend_request`` with one ``integration.http`` trace event per call (status and latency only)."""
+    return _http.traced("resend", method, path, lambda: _resend_request(method, path, **kw))
+
+
 def _resend_error(resp) -> tuple[str, str]:
     try:
         body = resp.json()
-        return str(body.get("name") or ""), str(body.get("message") or resp.text[:200])
+        return _http.fit(body.get("name") or "", 60), _http.safe_detail(body.get("message") or resp.text)
     except Exception:  # noqa: BLE001
-        return "", resp.text[:200]
+        return "", _http.safe_detail(getattr(resp, "text", ""))
 
 
 class EmailAdapter(NativeAdapter):
     """Delivery is real once configured: over HTTPS through Resend (RESEND_API_KEY), else over SMTP (SMTP_HOST).
     With neither, a send is recorded as simulated. SMTP ports are blocked on some hosts (Render's free tier), which is
-    why the HTTPS path exists."""
+    why the HTTPS path exists.
+
+    Idempotency: Resend receives the tool's idempotency key as ``Idempotency-Key`` and drops a repeat for 24 hours, so a
+    send that timed out can be made again. Plain SMTP has no such key (the stable Message-ID only lets a recipient spot
+    a duplicate), so ``idempotent`` is False there and a timeout after the message was handed over is raised as
+    ``OutcomeUnknown``, not as a transient error: nobody should resend it before checking whether it arrived."""
     key = "email"
 
     @property
     def live(self) -> bool:
         return email_is_live()
+
+    @property
+    def idempotent(self) -> bool:
+        """True when repeating a send with the same idempotency key cannot deliver a second copy."""
+        return not self.live or self.via_resend
 
     @property
     def via_resend(self) -> bool:
@@ -186,7 +203,7 @@ class EmailAdapter(NativeAdapter):
         ok = False
         try:
             if self.via_resend:
-                resp = _resend_request("GET", "/domains")
+                resp = _resend_call("GET", "/domains")
                 # a send-only key is rejected by this endpoint with restricted_api_key, which still proves the key is valid
                 ok = resp.status_code == 200 or (resp.status_code == 401 and _resend_error(resp)[0] == "restricted_api_key")
                 # a valid key is not enough: a malformed sender makes every send fail, so the card must not read as connected
@@ -221,19 +238,28 @@ class EmailAdapter(NativeAdapter):
         msg["Subject"] = shown
         msg["Message-ID"] = f"<{message_id}@flowforge>"  # stable per idempotency key, so a retried send is recognisable
         msg.set_content(body)
-        try:
+        try:  # nothing has been handed over yet, so a failure here is safe to retry
             smtp = _smtp_connect()
-            try:
-                smtp.send_message(msg)
-            finally:
-                try:
-                    smtp.quit()
-                except Exception:  # noqa: BLE001
-                    smtp.close()
         except (TimeoutError, socket.timeout) as e:
             raise IntegrationTimeout(f"Mail server timed out: {e}") from e
+        except smtplib.SMTPAuthenticationError as e:  # will fail the same way until the credentials change
+            raise IntegrationUnavailable(f"Mail server rejected the login: {e.smtp_code}") from e
         except (smtplib.SMTPException, OSError) as e:
-            raise IntegrationUnavailable(f"Mail server refused or could not be reached: {e}") from e
+            raise _http.IntegrationUnreachable(f"Mail server refused or could not be reached: {e}") from e
+        try:
+            smtp.send_message(msg)
+        except (TimeoutError, socket.timeout) as e:
+            raise _http.OutcomeUnknown(f"Mail server timed out while taking the message ({e}); it may have been delivered, "
+                                       "so check the recipient's inbox before sending again") from e
+        except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError) as e:
+            raise IntegrationUnavailable(f"Mail server refused the message: {e}") from e
+        except (smtplib.SMTPException, OSError) as e:
+            raise IntegrationUnavailable(f"Mail server connection failed while sending ({e}); the message may have been delivered") from e
+        finally:
+            try:
+                smtp.quit()
+            except Exception:  # noqa: BLE001
+                smtp.close()
         return {"message_id": message_id, "to": recipient, "subject": msg["Subject"], "queued": True,
                 "idempotency_key": idempotency_key, "delivery": "smtp"}
 
@@ -247,18 +273,32 @@ class EmailAdapter(NativeAdapter):
         payload = {"from": sender, "to": [recipient], "subject": subject, "text": body, "headers": {"X-FlowForge-Message": message_id}}
         key = (idempotency_key or message_id)[:256]  # a retried send is deduplicated by Resend for 24 hours
         try:
-            resp = _resend_request("POST", "/emails", json=payload, headers={"Idempotency-Key": key})
-        except httpx.TimeoutException as e:
-            raise IntegrationTimeout(f"Email API timed out: {e}") from e
+            resp = _resend_call("POST", "/emails", json=payload, headers={"Idempotency-Key": key})
+        except httpx.TimeoutException as e:  # safe to repeat: Resend drops a second send with the same key
+            raise IntegrationTimeout(f"Email API timed out: {e.__class__.__name__}") from e
+        except httpx.ConnectError as e:
+            raise _http.IntegrationUnreachable(f"Email API could not be reached: {e.__class__.__name__}") from e
         except httpx.HTTPError as e:
-            raise IntegrationUnavailable(f"Email API could not be reached: {e}") from e
+            raise IntegrationUnavailable(f"Email API could not be reached: {e.__class__.__name__}") from e
         if resp.status_code in (200, 201):
-            return {"message_id": message_id, "provider_id": resp.json().get("id"), "to": recipient, "subject": subject, "queued": True,
+            try:
+                provider_id = _http.fit(resp.json().get("id"), 80) or None
+            except (ValueError, AttributeError):
+                provider_id = None
+            return {"message_id": message_id, "provider_id": provider_id, "to": recipient, "subject": subject, "queued": True,
                     "idempotency_key": idempotency_key, "delivery": "resend"}
         name, message = _resend_error(resp)
-        if resp.status_code in (429, 500, 502, 503, 504) or name == "concurrent_idempotent_requests":
-            raise IntegrationUnavailable(f"Email API unavailable ({resp.status_code} {name}): {message}")
-        raise IntegrationError(f"Email API rejected the message ({resp.status_code} {name}): {message}")
+        detail = f"({resp.status_code} {name}): {message}"
+        retry_after = _http.parse_retry_after(_http.headers_of(resp).get("Retry-After"))
+        if resp.status_code == 429:
+            raise IntegrationRateLimited(f"Email API unavailable {detail}", retry_after)
+        if name == "concurrent_idempotent_requests":  # the first send with this key is still in flight: wait, then ask again
+            raise IntegrationRateLimited(f"Email API unavailable {detail}", retry_after or 1.0)
+        if resp.status_code >= 500:
+            raise IntegrationServerError(f"Email API unavailable {detail}")
+        if name == "invalid_idempotent_request":
+            raise IntegrationError(f"Email API refused a different message under an idempotency key already used {detail}")
+        raise IntegrationError(f"Email API rejected the message {detail}")
 
 
 class VendorDBAdapter(NativeAdapter):
