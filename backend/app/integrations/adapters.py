@@ -83,6 +83,8 @@ class AccountingAdapter(NativeAdapter):
         return native.match_invoice(self.db, self.org_id, po_number, ordered_quantity, unit_price)
 
     def release_payment(self, po_number: str, idempotency_key: str | None = None) -> dict:  # destructive: never granted to the agent
+        # No payment rail is connected: this records nothing and moves no money, so a repeat cannot pay twice. A real rail
+        # must forward ``idempotency_key`` to the provider and look the payment up before re-sending on a timeout.
         return {"released": True, "idempotency_key": idempotency_key}
 
 
