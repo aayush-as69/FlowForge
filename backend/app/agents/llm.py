@@ -12,6 +12,17 @@ from app.core.config import settings
 log = logging.getLogger("flowforge.llm")
 
 
+def _transport(payload: dict, timeout: float) -> dict:
+    """The only place that talks to the provider. Tests and evals replace it to run offline."""
+    resp = httpx.post(
+        f"{settings.llm_base_url.rstrip('/')}/chat/completions",
+        headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+        json=payload, timeout=timeout,
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
 def available() -> bool:
     return bool(settings.llm_api_key)
 
@@ -27,13 +38,7 @@ def _chat(messages: list[dict], json_mode: bool) -> str | None:
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
     try:
-        resp = httpx.post(
-            f"{settings.llm_base_url.rstrip('/')}/chat/completions",
-            headers={"Authorization": f"Bearer {settings.llm_api_key}"},
-            json=payload, timeout=settings.llm_timeout,
-        )
-        resp.raise_for_status()
-        return resp.json()["choices"][0]["message"]["content"]
+        return _transport(payload, settings.llm_timeout)["choices"][0]["message"]["content"]
     except Exception as exc:  # noqa: BLE001 - never let the AI layer break the platform
         log.warning("LLM call failed: %s", exc)
         return None

@@ -139,6 +139,19 @@ class Settings:
         self.llm_base_url = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
         self.llm_model = os.getenv("LLM_MODEL", "gpt-4o-mini")
         self.llm_timeout = float(os.getenv("LLM_TIMEOUT", "12"))
+        # Agent harness limits (see docs/RELIABILITY.md). Every one has a safe default and can be tuned per deployment.
+        self.llm_disabled = _env_enabled("LLM_DISABLED")  # kill switch: fall back to the deterministic logic everywhere
+        self.llm_max_retries = int(os.getenv("LLM_MAX_RETRIES", "2"))  # transient errors (429, 5xx, timeouts)
+        self.llm_validation_retries = int(os.getenv("LLM_VALIDATION_RETRIES", "2"))  # schema errors fed back to the model
+        self.llm_max_output_tokens = int(os.getenv("LLM_MAX_OUTPUT_TOKENS", "800"))
+        self.llm_max_calls_per_trace = int(os.getenv("LLM_MAX_CALLS_PER_TRACE", "12"))
+        self.llm_max_tokens_per_trace = int(os.getenv("LLM_MAX_TOKENS_PER_TRACE", "40000"))
+        self.llm_prompt_chars = int(os.getenv("LLM_PROMPT_CHARS", "4000"))  # cap on outside text in one prompt
+        self.workflow_deadline_s = float(os.getenv("FF_WORKFLOW_DEADLINE_S", "600"))  # wall clock for one engine run
+        self.tool_max_identical_calls = int(os.getenv("FF_TOOL_MAX_IDENTICAL_CALLS", "3"))
+        self.tool_retry_attempts = int(os.getenv("FF_TOOL_RETRY_ATTEMPTS", "3"))
+        self.tool_audit_output_chars = int(os.getenv("FF_TOOL_AUDIT_OUTPUT_CHARS", "4000"))
+        self.disabled_tools = frozenset(t.strip() for t in os.getenv("FF_DISABLED_TOOLS", "").split(",") if t.strip())
         self.port = int(os.getenv("FLOWFORGE_API_PORT", "8000"))
         self.api_metric_retention_days = max(7, int(os.getenv("API_METRIC_RETENTION_DAYS", "90")))
 
