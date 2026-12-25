@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from collections import Counter
 
 from sqlalchemy.orm import Session
 
@@ -24,8 +25,11 @@ DONE = {"completed", "resolved", "skipped"}
 
 logger = logging.getLogger(__name__)
 
+# One step executed this many times in one run without the workflow finishing means rewinds are oscillating. Legitimate
+# recovery stays far below it: retries are capped per exception (max_retries <= 2) and each vendor rewind excludes a vendor.
+MAX_EXECUTIONS_PER_STEP = 25
 TRACE_COUNTERS = ("llm_calls", "llm_input_tokens", "llm_output_tokens", "tool_calls")
-_clock = time.monotonic
+_clock = time.monotonic  # wall clock for the per-run deadline (tests replace it)
 
 
 def create_workflow(db: Session, definition: WorkflowDefinition, *, org_id: int, title: str, request=None,
@@ -72,11 +76,12 @@ def rewind(db: Session, wf: Workflow, key: str) -> None:
 
 
 class _RunState:
-    """Bookkeeping for one engine run: when it began and how many steps it executed."""
+    """Bookkeeping for one engine run: when it began, what it executed and how often each step ran."""
 
     def __init__(self) -> None:
         self.started = _clock()
         self.executed = 0
+        self.per_step: Counter[str] = Counter()
 
     def elapsed_s(self) -> float:
         return _clock() - self.started
@@ -87,6 +92,12 @@ def _trace_snapshot() -> dict:
     state = tracing.current()
     return {"trace_id": state.trace_id if state else None,
             "counters": {**dict.fromkeys(TRACE_COUNTERS, 0), **(state.counters if state else {})}}
+
+
+def _progress(db: Session, wf: Workflow, step: WorkflowStep | None) -> dict:
+    steps = steps_of(db, wf)
+    return {"steps_completed": sum(s.status in DONE for s in steps), "steps_total": len(steps),
+            "current_step": step.key if step else wf.current_step_key}
 
 
 def run(db: Session, workflow_id: int) -> Workflow | None:
@@ -125,10 +136,11 @@ def _drive(db: Session, wf: Workflow, rs: _RunState) -> str:
                          output={"definition": definition.key, "trace_id": tracing.current_trace_id()})
     db.commit()
     delay = wf.step_delay if wf.step_delay is not None else settings.step_delay
+    deadline = settings.workflow_deadline_s
 
     budget = max(200, 40 * len(definition.steps))  # hard cap against runaway rewinds; scales with workflow size
     tracing.event("workflow.run_started", workflow_id=wf.id, definition=definition.key, resumed=resumed,
-                  steps_total=len(definition.steps), budget=budget)
+                  steps_total=len(definition.steps), budget=budget, deadline_s=deadline)
     for used in range(budget):
         db.refresh(wf)
         if wf.status == "cancelled":
@@ -149,18 +161,51 @@ def _drive(db: Session, wf: Workflow, rs: _RunState) -> str:
             wf.status = "failed"
             db.commit()
             return "step_failed"
+        # Checked between steps only: a handler is never interrupted, so state stays consistent and Retry resumes here.
+        elapsed = rs.elapsed_s()
+        if used and deadline > 0 and elapsed > deadline:
+            p = _progress(db, wf, step)
+            _halt(db, wf, "deadline_exceeded", p,
+                  f"WORKFLOW_DEADLINE_EXCEEDED: stopped before step '{step.key}' after {elapsed:.0f}s, past the {deadline:g}s "
+                  f"limit for one run; {p['steps_completed']} of {p['steps_total']} steps are done. Retry resumes from '{step.key}'.",
+                  deadline_s=deadline, elapsed_ms=int(elapsed * 1000), executions=rs.executed)
+            return "deadline_exceeded"
+        # No-progress breaker: one step run over and over in one run means rewinds are oscillating, not recovering.
+        if rs.per_step[step.key] >= MAX_EXECUTIONS_PER_STEP:
+            p = _progress(db, wf, step)
+            _halt(db, wf, "no_progress", p,
+                  f"WORKFLOW_NO_PROGRESS: step '{step.key}' already ran {rs.per_step[step.key]} times in this run without the "
+                  f"workflow finishing (likely a rewind loop); {p['steps_completed']} of {p['steps_total']} steps are done.",
+                  step_executions=rs.per_step[step.key], limit=MAX_EXECUTIONS_PER_STEP, executions=rs.executed,
+                  most_run={k: n for k, n in rs.per_step.most_common(5)})
+            return "no_progress"
+        rs.per_step[step.key] += 1
         rs.executed += 1
         if _execute(db, wf, definition, step) == "stop":
             return wf.status
         if delay:
             time.sleep(delay)
+    p = _progress(db, wf, None)
+    _halt(db, wf, "budget_exhausted", p,
+          f"Workflow used its whole budget of {budget} step executions without finishing (possible loop); "
+          f"it reached step '{p['current_step']}' with {p['steps_completed']} of {p['steps_total']} steps done.",
+          budget=budget, executions=rs.executed, most_run={k: n for k, n in rs.per_step.most_common(5)})
+    return "budget_exhausted"
+
+
+def _halt(db: Session, wf: Workflow, reason: str, progress: dict, message: str, **detail) -> None:
+    """A limit tripped: fail with a structured reason and the partial progress, keeping every persisted step.
+
+    Steps already finished stay finished and the next one stays pending, so Retry carries on from where this run stopped.
+    The workflow is marked failed rather than left running: the recovery sweeper resumes running workflows by itself, which
+    would turn a limit into an endless series of runs."""
     wf.status = "failed"
-    wf.error = f"Workflow used its whole budget of {budget} step executions without finishing (possible loop)."
+    wf.error = message
+    tracing.event(f"workflow.{reason}", logging.WARNING, workflow_id=wf.id, **progress, **detail)
     audit_service.record(db, org_id=wf.org_id, workflow_id=wf.id, actor_type="system", actor="FlowForge Engine",
-                         action="workflow.budget_exhausted", output={"budget": budget, "executions": budget, **_trace_snapshot()},
+                         action=f"workflow.{reason}", output={"reason": reason, **progress, **detail, **_trace_snapshot()},
                          result="failed", status="failed", reason=wf.error)
     db.commit()
-    return "budget_exhausted"
 
 
 def _execute(db: Session, wf: Workflow, definition: WorkflowDefinition, step: WorkflowStep) -> str:
