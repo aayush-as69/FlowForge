@@ -74,6 +74,13 @@ register(ExceptionSpec("PERMISSION_BOUNDARY", "system", "An agent attempted an a
                        severity="high", recoverable=False, human_review=False))
 register(ExceptionSpec("UNEXPECTED_ERROR", "system", "Unclassified runtime error",
                        severity="high", recoverable=False, human_review=False))
+# Raised by the tool harness (app/agents/tools.py). None is retried automatically: each needs a person first.
+register(ExceptionSpec("TOOL_DISABLED", "integration", "A tool is switched off by an operator",
+                       severity="medium", max_retries=0, review_role="admin"))
+register(ExceptionSpec("TOOL_LOOP_DETECTED", "system", "A tool was called again and again with the same arguments",
+                       severity="high", max_retries=0, review_role="admin"))
+register(ExceptionSpec("TOOL_OUTCOME_UNKNOWN", "integration", "A call that is not safe to repeat failed without a clear outcome",
+                       severity="high", max_retries=0, review_role="admin"))
 
 
 def handle(sctx, fe: FlowException) -> Outcome:
@@ -111,8 +118,10 @@ def handle(sctx, fe: FlowException) -> Outcome:
         trace.append({"action": kind, "ok": ok, "message": message, "at": utcnow().isoformat()})
         exc.resolution_trace = list(trace)
 
-    # 1. retry (transient problems)
-    if recoverable and exc.attempts <= spec.max_retries:
+    # 1. retry (transient problems). The tool harness sets auto_retry=False once it has already retried the call itself
+    # (or must not repeat it), so attempts are not multiplied by a second layer of retries.
+    auto_retry = not (isinstance(fe.details, dict) and fe.details.get("auto_retry") is False)
+    if recoverable and auto_retry and exc.attempts <= spec.max_retries:
         # Linear backoff, capped: the sleep happens on the runner thread that holds the workflow's lease, so it must stay short.
         backoff = min(settings.retry_backoff * exc.attempts, MAX_BACKOFF_SECONDS)
         exc.status = "retrying"
@@ -125,7 +134,8 @@ def handle(sctx, fe: FlowException) -> Outcome:
             time.sleep(backoff)
         return Outcome("retry", exc.resolution)
     if recoverable and spec.max_retries:
-        log("retry", False, f"Retries exhausted after {spec.max_retries} attempt(s)")
+        log("retry", False, f"Retries exhausted after {spec.max_retries} attempt(s)" if auto_retry else
+            f"Not retried: the tool layer already made {fe.details.get('attempts', 1)} attempt(s) or the call is not safe to repeat")
 
     # 2. automated resolution (alternatives, recalculation, …)
     if recoverable:
