@@ -1,4 +1,6 @@
 """The plan is specific to the request, execution follows it, and a model can add to it but never weaken it."""
+import json
+
 from app.agents import llm, planner
 from app.services import requests as rs
 from app.workflows import engine
@@ -13,6 +15,12 @@ def start(db, users, text):
 
 def by_step(wf):
     return {p["step"]: p for p in wf.plan}
+
+
+def model_says(monkeypatch, data):
+    """The provider answers every call with ``data``, so the reply goes through the harness's validation."""
+    reply = {"choices": [{"message": {"content": json.dumps(data)}, "finish_reason": "stop"}]}
+    monkeypatch.setattr(llm, "_transport", lambda payload, timeout: reply)
 
 
 SMALL = "Need 1 27-inch monitor for the design team. Budget ₹40,000. Purpose: replacement"
@@ -68,7 +76,7 @@ def test_model_advice_can_add_a_check_but_not_remove_one(db, users, monkeypatch)
     monkeypatch.setattr(llm, "available", lambda: True)
     advice = {"notes": {"vendor_evaluation": "Ask about stands", "made_up_step": "x"}, "risks": ["Colour accuracy"], "request_market_check": True,
               "skip": ["approval"], "approval": "skip"}
-    monkeypatch.setattr(llm, "complete_json", lambda *a: advice)
+    model_says(monkeypatch, advice)
     wf = small_order(db, users)
     plan, by = planner.refine(wf.plan, wf.request)
     got = {p["step"]: p for p in plan}
@@ -76,7 +84,7 @@ def test_model_advice_can_add_a_check_but_not_remove_one(db, users, monkeypatch)
     assert "Colour accuracy" in got["vendor_evaluation"]["risks"] and set(got) == set(by_step(wf))
 
     big = start(db, users, NETWORK_REQUEST)
-    monkeypatch.setattr(llm, "complete_json", lambda *a: {**advice, "request_market_check": False})
+    model_says(monkeypatch, {**advice, "request_market_check": False})
     kept = {p["step"]: p["mode"] for p in planner.refine(big.plan, big.request)[0]}
     assert kept["market_check"] == "run" and kept["approval"] == "run"
 
@@ -85,5 +93,5 @@ def test_unusable_model_output_falls_back_to_the_rules(db, users, monkeypatch):
     wf = start(db, users, ROUTINE)
     monkeypatch.setattr(llm, "available", lambda: True)
     for bad in (None, {"notes": "everything is fine"}, {"risks": 3}):
-        monkeypatch.setattr(llm, "complete_json", lambda *a, bad=bad: bad)
+        model_says(monkeypatch, bad)
         assert planner.refine(wf.plan, wf.request) == (wf.plan, "rules")
